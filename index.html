@@ -46,6 +46,20 @@ header .hbtn{border:none;padding:6px;color:var(--tx2)}
 .site{font-size:12px;color:var(--pri);text-decoration:none}
 .pph{width:88px;height:88px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;border:1px dashed var(--bd2);color:var(--tx3)}
 .mv{border:none;padding:4px 6px;color:var(--tx3)}.mv:disabled{opacity:.25}
+.late{opacity:.45}
+.need{font-size:13px;color:var(--tx2);margin-top:4px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.st{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;border:none}
+.st.researching{background:var(--wbg);color:var(--wtx)}.st.decided{background:#e3ecfb;color:#1f4f9c}.st.bought{background:var(--okbg);color:var(--oktx)}
+@media (prefers-color-scheme:dark){.st.decided{background:#1c2b45;color:#a9c5f5}}
+.card.done{opacity:.6}
+.when{font-size:13px;color:var(--tx2);margin-top:4px}
+.cols{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.col{font-size:12px;padding:4px 10px;border-radius:999px;background:var(--bg);border:.5px solid var(--bd)}
+.col b{font-weight:600}
+.up{background:var(--card);border:.5px solid var(--bd);border-radius:20px;padding:12px 16px;margin-bottom:14px}
+.up-h{font-size:13px;font-weight:700;color:var(--tx2);margin-bottom:4px}
+.up-r{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:.5px solid var(--bd);cursor:pointer;font-size:15px}
+.up-r:last-child{border-bottom:none}
 .none{margin-top:8px;color:var(--tx2);font-size:14px}
 .more{display:block;width:100%;margin-top:8px;border:none;background:transparent;color:var(--tx2);font-size:14px;padding:8px}
 .choice{display:grid;gap:10px}.choice button{padding:16px;font-size:16px;font-weight:600}
@@ -198,22 +212,35 @@ async function refresh() {
 }
 
 /* ---------- Rendering ---------- */
+const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const leadTxt = n => n == null ? 'Delivery not set' : n === 0 ? 'In stock' : n % 7 === 0 && n >= 7 ? `~${n / 7} week${n > 7 ? 's' : ''} delivery` : `~${n} day${n > 1 ? 's' : ''} delivery`;
+const inDays = n => n < 0 ? `${-n}d ago` : n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n}d`;
 function priceRows(pid) {
+  const need = S.products.find(p => p.id === pid)?.need_by || null;
   const rows = S.prices.filter(x => x.product_id === pid).map(x => ({...x, dl: x.valid_till ? daysLeft(x.valid_till) : null}));
-  rows.forEach(x => x.expired = x.dl != null && x.dl < 0);
-  rows.sort((a, b) => (a.expired - b.expired) || (a.price - b.price));
-  const live = rows.filter(x => !x.expired);
-  if (live.length > 1) live[0].cheapest = true;
+  rows.forEach(x => { x.expired = x.dl != null && x.dl < 0; x.arrive = x.lead_days != null ? addDays(todayISO(), x.lead_days) : null; x.late = !!(need && x.arrive && x.arrive > need); });
+  rows.sort((a, b) => (a.expired - b.expired) || (a.late - b.late) || (a.price - b.price));
+  const ok = rows.filter(x => !x.expired && !x.late);
+  if (ok.length > 1) ok[0].cheapest = true;
   return rows;
+}
+function plan(p) {
+  const rows = priceRows(p.id), live = rows.filter(x => !x.expired), ok = live.filter(x => !x.late);
+  const best = ok[0] || live[0] || rows[0] || null;
+  const orderBy = p.need_by && best && !best.late ? addDays(p.need_by, -(best.lead_days ?? 0)) : null;
+  const decideBy = [orderBy, best && !best.expired ? best.valid_till : null].filter(Boolean).sort()[0] || null;
+  const cols = {}; live.forEach(x => { const c = x.colour || ''; if (c && (!cols[c] || x.price < cols[c].price)) cols[c] = x; });
+  return {rows, live, ok, best, orderBy, decideBy, cols: Object.values(cols).sort((a, b) => a.price - b.price)};
 }
 function rowHTML(x) {
   const badges = [];
-  if (x.cheapest) badges.push('<span class="b ok">Cheapest</span>');
-  if (x.expired) badges.push('<span class="b d">Expired</span>');
-  else if (x.dl != null && x.dl <= 3) badges.push(`<span class="b w">${x.dl === 0 ? 'Ends today' : 'Ends in ' + x.dl + 'd'}</span>`);
+  if (x.cheapest) badges.push('<span class="b ok">Best</span>');
+  if (x.expired) badges.push('<span class="b d">Deal ended</span>');
+  else if (x.late) badges.push('<span class="b d">Arrives too late</span>');
+  else if (x.dl != null && x.dl <= 7) badges.push(`<span class="b w">${x.dl === 0 ? 'Ends today' : 'Ends in ' + x.dl + 'd'}</span>`);
   if (/\b(\d+\s*(pcs?\s*)?left|low stock|last (one|piece|unit))\b/i.test(x.notes || '')) badges.push('<span class="b w">Low stock</span>');
-  const meta = [x.found_by, x.colour, x.valid_till ? 'valid till ' + fmtDate(x.valid_till) : '', x.notes].filter(Boolean).map(esc).join(' · ');
-  return `<div class="row${x.expired ? ' exp' : ''}" data-act="editPrice" data-id="${x.id}">
+  const meta = [x.colour, leadTxt(x.lead_days) + (x.arrive && x.lead_days > 0 ? ' (by ' + fmtDate(x.arrive) + ')' : ''), x.valid_till ? 'deal till ' + fmtDate(x.valid_till) : '', x.found_by ? 'by ' + x.found_by : '', x.notes].filter(Boolean).map(esc).join(' · ');
+  return `<div class="row${x.expired ? ' exp' : ''}${x.late ? ' late' : ''}" data-act="editPrice" data-id="${x.id}">
     <div class="row-top"><span class="shop">${x.screenshot_path ? `<button class="shot" data-act="viewShot" data-id="${x.id}" aria-label="View screenshot"><svg class="ic"><use href="#i-photo"/></svg></button>` : ''}${esc(x.shop || 'Shop not set')} ${badges.join('')}</span><span class="amt">${money(x.price)}</span></div>
     ${meta ? `<div class="row-meta">${meta}</div>` : ''}</div>`;
 }
@@ -237,19 +264,36 @@ async function moveProduct(id, dir) {
   try { await Promise.all(ups.map(p => store.upsert('products', {id: p.id, category_id: p.category_id, name: p.name, notes: p.notes || '', sort: p.sort}))); }
   catch (e) { toast('Could not save order'); refresh(); }
 }
+const STATUS = {researching: 'Researching', decided: 'Decided', bought: 'Bought'};
 function cardHTML(p, idx, total) {
-  const rows = priceRows(p.id); const live = rows.filter(x => !x.expired); const best = live[0] || rows[0];
+  const {rows, live, ok, best, orderBy, decideBy, cols} = plan(p);
+  const st = p.status || 'researching';
   const open = S.open.has(p.id);
   const catName = S.q ? (S.cats.find(c => c.id === p.category_id)?.name || '') : '';
   const one = rows.length === 1;
-  return `<div class="card"><div class="card-top"><div><div class="pname">${esc(p.name)}</div>${catName ? `<div class="cat">${esc(catName)}</div>` : ''}${/^https?:/i.test(p.link || '') ? `<a class="site" href="${esc(p.link)}" target="_blank" rel="noopener">Official site ↗</a>` : ''}</div>
+  const dd = decideBy ? daysLeft(decideBy) : null;
+  const needBits = [];
+  if (p.need_by) needBits.push(`Need by <b>${fmtDate(p.need_by)}</b>`);
+  if (st !== 'bought' && decideBy) needBits.push(`<span class="b ${dd <= 7 ? 'd' : dd <= 21 ? 'w' : 'ok'}">Decide ${inDays(dd)} · ${fmtDate(decideBy)}</span>`);
+  const label = !best ? '' : ok.length ? (p.need_by ? 'Best price that arrives in time' : 'Best price') : live.length ? 'Nothing arrives in time — cheapest' : 'Last price (deal ended)';
+  const when = best ? [leadTxt(best.lead_days), best.valid_till && !best.expired ? 'deal ends ' + fmtDate(best.valid_till) : '', orderBy && st !== 'bought' ? 'order by ' + fmtDate(orderBy) : ''].filter(Boolean).join(' · ') : '';
+  return `<div class="card${st === 'bought' ? ' done' : ''}" id="c-${p.id}"><div class="card-top"><div><div class="pname">${esc(p.name)}</div>${catName ? `<div class="cat">${esc(catName)}</div>` : ''}${/^https?:/i.test(p.link || '') ? `<a class="site" href="${esc(p.link)}" target="_blank" rel="noopener">Official site ↗</a>` : ''}</div>
       <div>${S.q ? '' : `<button class="mv" data-act="moveUp" data-id="${p.id}" aria-label="Move up"${idx === 0 ? ' disabled' : ''}>▲</button><button class="mv" data-act="moveDown" data-id="${p.id}" aria-label="Move down"${idx === total - 1 ? ' disabled' : ''}>▼</button>`}<button class="edit" data-act="editProduct" data-id="${p.id}" aria-label="Edit item"><svg class="ic"><use href="#i-pen"/></svg></button></div></div>
+    <div class="need"><button class="st ${st}" data-act="cycleStatus" data-id="${p.id}">${STATUS[st]}</button>${needBits.join(' ')}${p.need_by ? '' : `<button class="addrow" style="padding:0;font-size:13px" data-act="editProduct" data-id="${p.id}">+ Set need-by date</button>`}</div>
     ${p.notes ? `<div class="row-meta">${esc(p.notes)}</div>` : ''}
-    ${best ? `<div class="best" data-act="${one ? 'editPrice' : 'toggle'}" data-id="${one ? best.id : p.id}"><div><span class="from">${live.length ? 'Best price' : 'Last price (expired)'}</span><span class="big">${money(best.price)}</span>
-      <div class="at">${esc(best.shop || 'Shop not set')}${best.colour ? ' · ' + esc(best.colour) : ''}</div></div>${imgHTML(p)}</div>` : '<div class="none">No prices yet</div>'}
+    ${best ? `<div class="best" data-act="${one ? 'editPrice' : 'toggle'}" data-id="${one ? best.id : p.id}"><div><span class="from">${label}</span><span class="big">${money(best.price)}</span>
+      <div class="at">${esc(best.shop || 'Shop not set')}${best.colour ? ' · ' + esc(best.colour) : ''}</div>${when ? `<div class="when">${esc(when)}</div>` : ''}</div>${imgHTML(p)}</div>` : `<div class="best"><div class="none" style="margin:0">No prices yet</div>${imgHTML(p)}</div>`}
+    ${cols.length ? `<div class="cols">${cols.map(x => `<span class="col">${esc(x.colour)} <b>${money(x.price)}</b></span>`).join('')}</div>` : ''}
     ${rows.length > 1 ? `<button class="more" data-act="toggle" data-id="${p.id}">${open ? 'Hide prices' : 'See all ' + rows.length + ' prices'}</button>` : ''}
     ${open ? rows.map(rowHTML).join('') : ''}
     <button class="addrow" data-act="addPriceFor" data-id="${p.id}">+ Add a price</button></div>`;
+}
+function upHTML() {
+  const items = S.products.filter(p => (p.status || 'researching') !== 'bought').map(p => ({p, ...plan(p)})).filter(i => i.decideBy || i.p.need_by)
+    .sort((a, b) => (a.decideBy || a.p.need_by).localeCompare(b.decideBy || b.p.need_by)).slice(0, 4);
+  if (!items.length) return '';
+  return `<div class="up"><div class="up-h">Coming up</div>${items.map(i => { const d = i.decideBy || i.p.need_by, n = daysLeft(d);
+    return `<div class="up-r" data-act="goto" data-id="${i.p.id}"><span>${esc(i.p.name)}</span><span class="b ${n <= 7 ? 'd' : n <= 21 ? 'w' : 'ok'}">${i.decideBy ? 'Decide' : 'Need'} ${inDays(n)}</span></div>`; }).join('')}</div>`;
 }
 function render() {
   if (LIVE && !S.session) return renderLogin();
@@ -263,6 +307,7 @@ function render() {
       <button class="hbtn" data-act="refresh" aria-label="Refresh"><svg class="ic"><use href="#i-refresh"/></svg></button>
       <button class="hbtn" data-act="search" aria-label="Search"><svg class="ic"><use href="#i-search"/></svg></button></div></header>
     ${LIVE ? '' : '<div class="demo">Demo mode — data stays on this phone until the cloud is connected.</div>'}
+    ${q ? '' : upHTML()}
     ${S.searching ? `<input class="t" id="search" placeholder="Search products, shops, colours" value="${esc(S.q)}">` : ''}
     ${q ? '' : `<div class="chips">${S.cats.map(c => `<button class="chip${c.id === S.cat ? ' on' : ''}" data-act="cat" data-id="${c.id}">${esc(c.name)}</button>`).join('')}<button class="chip" data-act="addCat">+ New list</button></div>`}
     ${list.length ? list.map((p, i) => cardHTML(p, i, list.length)).join('') : `<div class="empty">${q ? 'No matches' : 'Nothing here yet.<br>Tap “Add a price” to start your list.'}</div>`}
@@ -314,7 +359,9 @@ function priceSheet({price = null, productId = null, file = null} = {}) {
     <div class="err" id="eprice"></div>
     <label class="f">Shop</label><input class="t" id="fshop" list="shops" value="${esc(x.shop)}" placeholder="Baby Kingdom"><datalist id="shops">${shops.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
     <label class="f">Found by</label><div class="seg" id="fby">${CONFIG.PEOPLE.map(n => `<button type="button" data-n="${esc(n)}" class="${n === st.by ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>
-    <label class="f">Price valid till</label><input class="t" id="fvalid" type="date" value="${esc(x.valid_till || '')}">
+    <label class="f">Delivery time (days)</label><input class="t" id="flead" inputmode="numeric" value="${x.lead_days ?? ''}" placeholder="0 = in stock">
+    <div class="qchips" id="lchips">${[['In stock', 0], ['3 days', 3], ['1 week', 7], ['2 weeks', 14], ['1 month', 30], ['Not sure', '']].map(([t, d]) => `<button type="button" data-d="${d}">${t}</button>`).join('')}</div>
+    <label class="f">Deal ends</label><input class="t" id="fvalid" type="date" value="${esc(x.valid_till || '')}">
     <div class="qchips" id="vchips"><button type="button" data-d="0">Today</button><button type="button" data-d="7">1 week</button><button type="button" data-d="30">1 month</button><button type="button" data-d="">No date</button></div>
     <label class="f">Notes</label><input class="t" id="fnotes" value="${esc(x.notes)}" placeholder="2 pcs left">
     <div class="qchips" id="nchips">${['Low stock', 'Last piece', 'Online only', 'In store', 'Free delivery', 'Comes with gift'].map(n => `<button type="button">${n}</button>`).join('')}</div>
@@ -330,6 +377,7 @@ function priceSheet({price = null, productId = null, file = null} = {}) {
     root.querySelector('#fby').onclick = e => { const b = e.target.closest('button'); if (!b) return; st.by = b.dataset.n; root.querySelectorAll('#fby button').forEach(y => y.classList.toggle('on', y === b)); };
     root.querySelector('#vchips').onclick = e => { const b = e.target.closest('button'); if (!b) return; const v = root.querySelector('#fvalid');
       if (b.dataset.d === '') v.value = ''; else { const d = new Date(todayISO() + 'T00:00:00'); d.setDate(d.getDate() + Number(b.dataset.d)); v.value = new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); } };
+    root.querySelector('#lchips').onclick = e => { const b = e.target.closest('button'); if (b) root.querySelector('#flead').value = b.dataset.d; };
     root.querySelector('#nchips').onclick = e => { const b = e.target.closest('button'); if (!b) return; const n = root.querySelector('#fnotes'); if (!n.value.includes(b.textContent)) n.value = n.value ? n.value + ', ' + b.textContent : b.textContent; };
     root.querySelector('#fprice').oninput = () => root.querySelector('#eprice').textContent = '';
     fnew.oninput = () => root.querySelector('#eprod').textContent = '';
@@ -353,7 +401,7 @@ function priceSheet({price = null, productId = null, file = null} = {}) {
         let path = x.screenshot_path;
         if (st.file) { path = await store.uploadShot(await shrink(st.file, LIVE ? 1400 : 900, LIVE ? .72 : .6)); await store.removeShot(x.screenshot_path); }
         await store.upsert('prices', {id: x.id, product_id: pid, shop: root.querySelector('#fshop').value.trim(), price: priceVal,
-          colour: root.querySelector('#fcol').value.trim(), found_by: st.by || '', valid_till: root.querySelector('#fvalid').value || null,
+          colour: root.querySelector('#fcol').value.trim(), found_by: st.by || '', valid_till: root.querySelector('#fvalid').value || null, lead_days: (v => v === '' ? null : Math.max(0, parseInt(v, 10) || 0))(root.querySelector('#flead').value.trim()),
           notes: root.querySelector('#fnotes').value.trim(), link: root.querySelector('#flink').value.trim(), screenshot_path: path || null});
         S.cat = fcat.value; ls.set('cc_cat', S.cat); closeSheet(); await refresh(); toast('Saved');
       } catch (er) { e.target.disabled = false; e.target.textContent = 'Save'; root.querySelector('#esave').textContent = 'Could not save: ' + (er.message || er); }
@@ -367,6 +415,8 @@ function productSheet(p) {
     <label class="f">Name</label><input class="t" id="pn" value="${esc(p.name)}" placeholder="Nuna TRVL">
     <div class="err" id="pe"></div>
     <label class="f">Category</label><select class="t" id="pc">${S.cats.map(c => `<option value="${c.id}"${c.id === p.category_id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+    <div class="two"><div><label class="f">Need by</label><input class="t" id="pneed" type="date" value="${esc(p.need_by || '')}"></div>
+      <div><label class="f">Status</label><select class="t" id="pstat">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${(p.status || 'researching') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div></div>
     <label class="f">Notes</label><input class="t" id="pno" value="${esc(p.notes)}" placeholder="Fits in car boot, 6.5kg">
     <label class="f">Photo</label><div class="thumb"><img id="pimgp" alt="" referrerpolicy="no-referrer" ${p.image_path ? `data-path="${esc(p.image_path)}"` : 'hidden'}><div class="qchips"><button type="button" id="pphoto">${p.image_path ? 'Change photo' : 'Add photo'}</button>${p.image_path ? '<button type="button" id="pnophoto">Remove</button>' : ''}<button type="button" id="pauto" class="pri">✨ Auto-find image</button><button type="button" id="pfind">Search by hand</button></div></div>
     <div class="status" id="pst"></div>
@@ -400,7 +450,7 @@ function productSheet(p) {
         if (/^https?:\/\//i.test(link) && !newFile) { if (img !== link) await store.removeShot(img); img = link; }
         else if (newFile) { img = await store.uploadShot(await shrink(newFile, 500, .78)); await store.removeShot(p.image_path); }
         else if (removed) { await store.removeShot(p.image_path); img = null; }
-        await store.upsert('products', {id: p.id, category_id: root.querySelector('#pc').value, name, notes: root.querySelector('#pno').value.trim(), image_path: img, link: root.querySelector('#pweb').value.trim() || null, sort: p.sort ?? null});
+        await store.upsert('products', {id: p.id, category_id: root.querySelector('#pc').value, name, notes: root.querySelector('#pno').value.trim(), need_by: root.querySelector('#pneed').value || null, status: root.querySelector('#pstat').value, image_path: img, link: root.querySelector('#pweb').value.trim() || null, sort: p.sort ?? null});
         closeSheet(); refresh();
       } catch (er) { e.target.disabled = false; e.target.textContent = 'Save'; root.querySelector('#pe').textContent = 'Could not save: ' + (er.message || er); }
     };
@@ -515,6 +565,9 @@ document.addEventListener('click', async e => {
     case 'refresh': await refresh(); toast('Up to date'); break;
     case 'moveUp': moveProduct(id, -1); break;
     case 'moveDown': moveProduct(id, 1); break;
+    case 'cycleStatus': { const p = S.products.find(x => x.id === id); const order = Object.keys(STATUS); p.status = order[(order.indexOf(p.status || 'researching') + 1) % order.length]; render();
+      try { await store.upsert('products', {id: p.id, category_id: p.category_id, name: p.name, status: p.status}); } catch (er) { toast('Could not save status'); refresh(); } break; }
+    case 'goto': { const p = S.products.find(x => x.id === id); S.cat = p.category_id; ls.set('cc_cat', S.cat); render(); document.getElementById('c-' + id)?.scrollIntoView({behavior: 'smooth', block: 'start'}); break; }
     case 'toggle': S.open.has(id) ? S.open.delete(id) : S.open.add(id); render(); break;
     case 'add': sheet('Add a price', `<div class="choice"><button class="pri" id="c1"><svg class="ic"><use href="#i-cam"/></svg> From a screenshot</button><button id="c2"><svg class="ic"><use href="#i-pen"/></svg> Type it in</button></div><p class="status">A screenshot fills in the price and shop for you.</p>`, r => {
       r.querySelector('#c1').onclick = () => { closeSheet(); pickFile(f => priceSheet({file: f})); };
