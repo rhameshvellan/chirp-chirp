@@ -387,7 +387,7 @@ function productSheet(p) {
         const {data, error} = await sb.functions.invoke('product-lookup', {body: /^https?:\/\//i.test(web) ? {url: web} : {q: n}});
         if (error) throw error;
         if (data.error || !data.image) { st.textContent = data.error ? 'Could not find a page. Paste the official product page link above and tap again.' : 'Found a page but no picture on it. Try another page link.'; if (data.page) root.querySelector('#pweb').value = data.page; }
-        else { newFile = null; removed = false; root.querySelector('#plink').value = data.image; root.querySelector('#pweb').value = data.page; pim.hidden = false; pim.removeAttribute('data-path'); pim.src = data.image; st.textContent = 'Found: ' + (data.title || data.page) + '. Right product? Tap Save. If not, paste the correct page link and tap again.'; }
+        else { newFile = null; removed = false; root.querySelector('#plink').value = data.image; root.querySelector('#pweb').value = data.page; pim.hidden = false; pim.removeAttribute('data-path'); pim.src = data.image; st.textContent = 'Found: ' + (new DOMParser().parseFromString(data.title || data.page, 'text/html').documentElement.textContent) + '. Right product? Tap Save. If not, paste the correct page link and tap again.'; }
       } catch (er) { st.textContent = 'Lookup failed: ' + (er.message || er); }
       e.target.disabled = false;
     };
