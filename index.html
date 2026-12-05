@@ -55,7 +55,7 @@ header .hbtn{border:none;padding:6px;color:var(--tx2)}
 .crow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:.5px solid var(--bd);cursor:pointer;font-size:15px}.crow:last-child{border-bottom:none}.crow .n{color:var(--tx2);font-size:13px;white-space:nowrap}
 .hrow{display:flex;justify-content:space-between;gap:8px;padding:8px 4px;border-bottom:.5px solid var(--bd);font-size:14px;color:var(--tx2);cursor:pointer}
 .hrt{border:.5px solid var(--bd2);border-radius:999px;padding:2px 8px;font-size:12px;margin-left:4px;color:var(--tx2)}.hrt.on{background:var(--dbg);color:var(--dtx);border-color:var(--dtx)}
-.cell{border:.5px solid var(--bd2);border-radius:999px;padding:5px 0;font-size:12px;font-weight:600;width:100%;background:transparent;color:var(--tx3);border-style:dashed}.cell.need{background:var(--wbg);color:var(--wtx);border:none}.cell.have{background:var(--okbg);color:var(--oktx);border:none}.cell.na{background:rgba(128,128,128,.15);color:var(--tx2);border:none}
+.cell{border:.5px solid var(--bd2);border-radius:999px;padding:5px 0;font-size:12px;font-weight:600;width:100%;background:transparent;color:var(--tx3);border-style:dashed}.cell.cl-need{background:var(--wbg);color:var(--wtx);border:none}.cell.cl-have{background:var(--okbg);color:var(--oktx);border:none}.cell.cl-na{background:rgba(128,128,128,.15);color:var(--tx2);border:none}
 .lean{font-size:13px;margin:6px 0 0}
 .chip.sm{padding:5px 12px;font-size:13px}.tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;margin:3px 4px 0 0;background:rgba(128,128,128,.15);color:var(--tx2)}.tag.pl{background:var(--okbg);color:var(--oktx)}
 .st.researching{background:var(--wbg);color:var(--wtx)}.st.decided{background:#e3ecfb;color:#1f4f9c}.st.bought{background:var(--okbg);color:var(--oktx)}
@@ -357,16 +357,16 @@ function homeHTML() {
       ${S.cats.map(c => { const ps = S.products.filter(p => p.category_id === c.id && p.status !== 'skipped'), dn = ps.filter(p => !needs(p)).length; if (!ps.length) return '';
         return `<div class="crow" data-act="openCat" data-id="${c.id}"><span>${esc(c.name)}</span><span class="n">${dn} / ${ps.length}</span></div>`; }).join('')}</div>`;
 }
-function cellBtn(p, w) { const v = p[w]; return `<button class="cell ${v || 'none'}" data-act="cell" data-id="${p.id}" data-w="${w}" aria-label="${w} ${v || 'not set'}">${v ? CELLS[v] : '+'}</button>`; }
+function cellBtn(p, w) { const v = p[w]; return `<button class="cell cl-${v || 'none'}" data-act="cell" data-id="${p.id}" data-w="${w}" aria-label="${w} ${v || 'not set'}">${v ? CELLS[v] : '+'}</button>`; }
 function placesHTML() {
   const pf = S.pf || 'all', cnt = k => ({h: S.products.filter(p => p[k] === 'have').length, n: S.products.filter(p => p[k] === 'need').length});
   const a = cnt('hume'), b = cnt('home');
   const items = S.products.filter(p => pf === 'all' ? true : p[pf] === 'need');
   const sec = S.cats.map(c => { const ps = items.filter(p => p.category_id === c.id).sort(sortFn); if (!ps.length) return '';
-    return `<div class="up"><div class="up-h" style="display:grid;grid-template-columns:1fr 78px 78px;gap:6px"><span>${esc(c.name)}</span><span>Hume</span><span>210B</span></div>${ps.map(p => `<div class="crow" style="display:grid;grid-template-columns:1fr 78px 78px;gap:6px"><span data-act="editProduct" data-id="${p.id}">${esc(p.name)}${p.source && (p.hume === 'have' || p.home === 'have') ? `<div class="row-meta">from ${esc(p.source)}</div>` : ''}</span>${placed(p) ? cellBtn(p, 'hume') + cellBtn(p, 'home') : `<span style="grid-column:2 / 4;text-align:center" class="${needs(p) ? 'b w' : 'b ok'}" data-act="editProduct" data-id="${p.id}">${needs(p) ? 'To get · anywhere' : p.status === 'skipped' ? 'Skip' : 'Have · anywhere'}</span>`}</div>`).join('')}</div>`; }).join('');
+    return `<div class="up"><div class="up-h" style="display:grid;grid-template-columns:1fr 78px 78px;gap:6px"><span>${esc(c.name)}</span><span>Hume</span><span>210B</span></div>${ps.map(p => `<div class="crow" style="display:grid;grid-template-columns:1fr 78px 78px;gap:6px"><span data-act="editProduct" data-id="${p.id}">${esc(p.name)}${p.source && (p.hume === 'have' || p.home === 'have') ? `<div class="row-meta">from ${esc(p.source)}</div>` : ''}</span>${placed(p) ? cellBtn(p, 'hume') + cellBtn(p, 'home') : `<button class="cell cl-${needs(p) ? 'need' : 'have'}" style="grid-column:2 / 4" data-act="unplaced" data-id="${p.id}">${needs(p) ? 'To get' : p.status === 'skipped' ? 'Skip' : 'Have'}</button>`}</div>`).join('')}</div>`; }).join('');
   return `<div class="two"><div class="wk" data-act="pf" data-id="${pf === 'hume' ? 'all' : 'hume'}" style="margin:0;cursor:pointer${pf === 'hume' ? ';border-color:var(--pri)' : ''}"><div class="sub">Hume</div><b class="big2">${a.h}</b> <span class="status">have</span><div class="row-meta">${a.n} to get</div></div>
       <div class="wk" data-act="pf" data-id="${pf === 'home' ? 'all' : 'home'}" style="margin:0;cursor:pointer${pf === 'home' ? ';border-color:var(--pri)' : ''}"><div class="sub">210B</div><b class="big2">${b.h}</b> <span class="status">have</span><div class="row-meta">${b.n} to get</div></div></div>
-    <p class="status" style="margin:10px 2px 12px">${pf === 'all' ? 'Tap a cell to change it: Need → Have → Not needed. Tap Hume or 210B above to see only what is still needed there.' : 'Showing only what is still needed at ' + (pf === 'hume' ? 'Hume' : '210B') + '. Tap the box again to show everything.'}</p>
+    <p class="status" style="margin:10px 2px 12px">${pf === 'all' ? 'Tap a box to change it: Need → Have → Not needed. Tap Hume or 210B above to see only what is still to get there.' : 'Showing only what is still to get at ' + (pf === 'hume' ? 'Hume' : '210B') + '. Tap the box again to show everything.'}</p>
     ${sec || '<div class="empty">Nothing left to get. 🎉</div>'}`;
 }
 function moneyHTML() {
@@ -399,13 +399,13 @@ function render() {
   const ci = id => S.cats.findIndex(c => c.id === id);
   list = [...list].sort(q ? (a, b) => a.name.localeCompare(b.name) : flat ? (a, b) => (ci(a.category_id) - ci(b.category_id)) || sortFn(a, b) : sortFn);
   const nBuy = S.products.filter(toBuy).length;
-  $('#bar .in').innerHTML = S.tab === 'money' ? '<button class="pri" data-act="addCost">+ Add a cost</button>' : '<button class="pri" data-act="add">+ Add a price</button>';
+  $('#bar .in').innerHTML = S.tab === 'money' ? '<button class="pri" data-act="addCost">+ Add a cost</button>' : S.tab === 'places' ? '<button class="pri" data-act="newProduct">+ Add an item</button>' : '<button class="pri" data-act="add">+ Add a price</button>';
   $('#app').innerHTML = `
     <header><div><h1>Chirp chirp 🐣</h1><div class="sub">${S.me ? 'Hi ' + esc(S.me) + ' · ' : ''}${S.products.length} item${S.products.length === 1 ? '' : 's'} on your list</div></div><div>
       <button class="hbtn" data-act="refresh" aria-label="Refresh"><svg class="ic"><use href="#i-refresh"/></svg></button>
       ${S.tab === 'lists' ? '<button class="hbtn" data-act="search" aria-label="Search"><svg class="ic"><use href="#i-search"/></svg></button>' : ''}</div></header>
     ${LIVE ? '' : '<div class="demo">Demo mode — data stays on this phone until the cloud is connected.</div>'}
-    <div class="tabs">${[['places', 'Have / Need'], ['lists', 'Lists'], ['home', 'Home'], ['money', 'Money']].map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-act="tab" data-id="${k}">${l}</button>`).join('')}</div>
+    <div class="tabs">${[['places', 'Have / Need'], ['lists', 'Prices'], ['home', 'Overview'], ['money', 'Money']].map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-act="tab" data-id="${k}">${l}</button>`).join('')}</div>
     ${S.tab === 'home' ? homeHTML() : S.tab === 'places' ? placesHTML() : S.tab === 'money' ? moneyHTML() : listsHTML(q, flat, list, nBuy)}`;
   const si = $('#search'); if (si) { si.oninput = () => { S.q = si.value; const pos = si.selectionStart; render(); const n = $('#search'); n.focus(); n.setSelectionRange(pos, pos); }; }
   loadThumbs();
@@ -674,6 +674,8 @@ document.addEventListener('click', async e => {
     case 'exportCosts': { const rows = [['Date', 'What', 'Amount', 'Type', 'Paid by', 'Notes'], ...S.costs.map(c => [c.spent_on, c.what, c.amount, KINDS[c.kind] || 'Other', c.paid_by || '', c.notes || ''])];
       const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n'); const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'})); a.download = 'chirp-chirp-costs.csv'; a.click(); break; }
+    case 'unplaced': { const p = S.products.find(x => x.id === id); p.status = needs(p) ? 'bought' : p.status === 'bought' ? 'skipped' : 'researching'; render();
+      try { await store.upsert('products', {id: p.id, category_id: p.category_id, name: p.name, status: p.status}); } catch (er) { toast('Could not save. Pull to refresh.'); refresh(); } break; }
     case 'pf': S.pf = id; render(); break;
     case 'cell': { const p = S.products.find(x => x.id === id), w = el.dataset.w; p[w] = nextCell(p[w]); if (p[w] === 'need' && p.status === 'bought') p.status = 'researching'; render();
       try { await store.upsert('products', {id: p.id, category_id: p.category_id, name: p.name, hume: p.hume || null, home: p.home || null, status: p.status || 'researching'}); } catch (er) { toast('Could not save. Pull to refresh.'); refresh(); } break; }
