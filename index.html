@@ -30,6 +30,8 @@ header .hbtn{border:none;padding:6px;color:var(--tx2)}
 #search{width:100%;margin-bottom:10px}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
+.jump{position:sticky;top:0;z-index:5;background:var(--bg);margin:0 -14px 10px;padding:8px 14px 6px}
+.tip{background:var(--wbg);color:var(--wtx);border-radius:16px;padding:12px 40px 12px 14px;margin-bottom:12px;position:relative;font-size:14px}.tip b{display:block;margin-bottom:2px}.tip .x{position:absolute;top:6px;right:6px;border:none;padding:6px 10px;font-size:18px;line-height:1;color:inherit}
 .chip{flex:none;padding:8px 16px;border-radius:999px;border:.5px solid var(--bd2);font-size:15px;white-space:nowrap;background:var(--card)}
 .chip.on{background:var(--pri);color:var(--onpri);border-color:var(--pri)}
 .card{background:var(--card);border:.5px solid var(--bd);border-radius:20px;padding:16px;margin-bottom:12px;box-shadow:0 2px 10px rgba(80,50,30,.06)}
@@ -342,6 +344,12 @@ function upHTML() {
   return `<div class="up"><div class="up-h">Coming up</div>${items.map(i => { const d = i.decideBy || i.p.need_by, n = daysLeft(d);
     return `<div class="up-r" data-act="goto" data-id="${i.p.id}"><span>${esc(i.p.name)}</span><span class="b ${n <= 7 ? 'd' : n <= 21 ? 'w' : 'ok'}">${i.decideBy ? 'Decide' : 'Need'} ${inDays(n)}</span></div>`; }).join('')}</div>`;
 }
+const TIPS = {
+  places: ['How this page works', 'Each row is one item. Tap an item name to edit it or add a photo. The chips under the totals jump to a category and stay at the top as you scroll.'],
+  lists: ['How this page works', 'Pick a list with the chips. Tap “+ Add a price” at the bottom to log a price, then attach a screenshot of the listing to fill in the details. Each card shows every price found for that item.']
+};
+function tipHTML(k) { const t = TIPS[k]; if (!t || ls.get('cc_tip_' + k, false)) return '';
+  return `<div class="tip"><b>${t[0]}</b>${t[1]}<button class="x" data-act="tipOff" data-id="${k}" aria-label="Hide tip">×</button></div>`; }
 const pn = p => S.products.filter(x => x.category_id === p).length;
 function homeHTML() {
   const live = S.products.filter(p => p.status !== 'skipped'), sorted = live.filter(p => !needs(p)).length;
@@ -363,11 +371,11 @@ function placesHTML() {
   const a = cnt('hume'), b = cnt('home');
   const items = S.products.filter(p => pf === 'all' ? true : p[pf] === 'need');
   const sec = S.cats.map(c => { const ps = items.filter(p => p.category_id === c.id).sort(sortFn); if (!ps.length) return '';
-    return `<div class="up"><div class="up-h" style="display:grid;grid-template-columns:1fr 78px 78px;gap:6px"><span>${esc(c.name)}</span><span>Hume</span><span>210B</span></div>${ps.map(p => `<div class="crow" style="display:grid;grid-template-columns:1fr 78px 78px;gap:6px"><span data-act="editProduct" data-id="${p.id}">${esc(p.name)}${p.source && (p.hume === 'have' || p.home === 'have') ? `<div class="row-meta">from ${esc(p.source)}</div>` : ''}</span>${placed(p) ? cellBtn(p, 'hume') + cellBtn(p, 'home') : `<button class="cell cl-${needs(p) ? 'need' : 'have'}" style="grid-column:2 / 4" data-act="unplaced" data-id="${p.id}">${needs(p) ? 'To get' : p.status === 'skipped' ? 'Skip' : 'Have'}</button>`}</div>`).join('')}</div>`; }).join('');
-  return `<div class="two"><div class="wk" data-act="pf" data-id="${pf === 'hume' ? 'all' : 'hume'}" style="margin:0;cursor:pointer${pf === 'hume' ? ';border-color:var(--pri)' : ''}"><div class="sub">Hume</div><b class="big2">${a.h}</b> <span class="status">have</span><div class="row-meta">${a.n} to get</div></div>
+    return `<div class="up" id="sec-${c.id}" style="scroll-margin-top:56px"><div class="up-h" style="display:grid;grid-template-columns:1fr 78px 78px;gap:6px"><span>${esc(c.name)}</span><span>Hume</span><span>210B</span></div>${ps.map(p => `<div class="crow" style="display:grid;grid-template-columns:1fr 78px 78px;gap:6px"><span data-act="editProduct" data-id="${p.id}">${esc(p.name)}${p.source && (p.hume === 'have' || p.home === 'have') ? `<div class="row-meta">from ${esc(p.source)}</div>` : ''}</span>${placed(p) ? cellBtn(p, 'hume') + cellBtn(p, 'home') : `<button class="cell cl-${needs(p) ? 'need' : 'have'}" style="grid-column:2 / 4" data-act="unplaced" data-id="${p.id}">${needs(p) ? 'To get' : p.status === 'skipped' ? 'Skip' : 'Have'}</button>`}</div>`).join('')}</div>`; }).join('');
+  return `${tipHTML('places')}<div class="two"><div class="wk" data-act="pf" data-id="${pf === 'hume' ? 'all' : 'hume'}" style="margin:0;cursor:pointer${pf === 'hume' ? ';border-color:var(--pri)' : ''}"><div class="sub">Hume</div><b class="big2">${a.h}</b> <span class="status">have</span><div class="row-meta">${a.n} to get</div></div>
       <div class="wk" data-act="pf" data-id="${pf === 'home' ? 'all' : 'home'}" style="margin:0;cursor:pointer${pf === 'home' ? ';border-color:var(--pri)' : ''}"><div class="sub">210B</div><b class="big2">${b.h}</b> <span class="status">have</span><div class="row-meta">${b.n} to get</div></div></div>
     <p class="status" style="margin:10px 2px 12px">${pf === 'all' ? 'Tap a box to change it: Need → Have → Not needed. Tap Hume or 210B above to see only what is still to get there.' : 'Showing only what is still to get at ' + (pf === 'hume' ? 'Hume' : '210B') + '. Tap the box again to show everything.'}</p>
-    ${sec || '<div class="empty">Nothing left to get. 🎉</div>'}`;
+    ${sec ? `<div class="chips jump">${S.cats.filter(c => items.some(p => p.category_id === c.id)).map(c => `<button class="chip sm" data-act="jump" data-id="${c.id}">${esc(c.name)}</button>`).join('')}</div>` + sec : '<div class="empty">Nothing left to get. 🎉</div>'}`;
 }
 function moneyHTML() {
   if (S.noCosts) return `<div class="up"><div class="up-h">Money tracker needs one-time setup</div><p class="status">The costs table doesn't exist yet. Ask Claude to set it up, or run the setup SQL in Supabase.</p></div>`;
@@ -381,7 +389,7 @@ function moneyHTML() {
 }
 function listsHTML(q, flat, list, nBuy) {
   const rest = list.filter(p => !isHave(p)), haves = list.filter(isHave), key = S.flt + '|' + S.cat + '|' + q, open = S.haveOpen.has(key);
-  return `${S.searching ? `<input class="t" id="search" placeholder="Search products, shops, colours" value="${esc(S.q)}">` : ''}
+  return `${tipHTML('lists')}${S.searching ? `<input class="t" id="search" placeholder="Search products, shops, colours" value="${esc(S.q)}">` : ''}
     <div class="chips">${[['all', 'All'], ['buy', 'Still to get · ' + nBuy]].map(([k, l]) => `<button class="chip sm${S.flt === k ? ' on' : ''}" data-act="flt" data-id="${k}">${l}</button>`).join('')}</div>
     ${flat ? '' : `<div class="chips">${S.cats.map(c => `<button class="chip${c.id === S.cat ? ' on' : ''}" data-act="cat" data-id="${c.id}">${esc(c.name)}</button>`).join('')}<button class="chip" data-act="addCat">+ New list</button></div>`}
     ${rest.length ? rest.map((p, i) => cardHTML(p, i, rest.length)).join('') : haves.length ? '' : `<div class="empty">${flat ? 'Nothing here' : 'Nothing here yet.<br>Tap “Add a price” to start your list.'}</div>`}
@@ -677,6 +685,8 @@ document.addEventListener('click', async e => {
     case 'unplaced': { const p = S.products.find(x => x.id === id); p.status = needs(p) ? 'bought' : p.status === 'bought' ? 'skipped' : 'researching'; render();
       try { await store.upsert('products', {id: p.id, category_id: p.category_id, name: p.name, status: p.status}); } catch (er) { toast('Could not save. Pull to refresh.'); refresh(); } break; }
     case 'pf': S.pf = id; render(); break;
+    case 'jump': document.getElementById('sec-' + id)?.scrollIntoView({behavior: 'smooth', block: 'start'}); break;
+    case 'tipOff': ls.set('cc_tip_' + id, true); render(); break;
     case 'cell': { const p = S.products.find(x => x.id === id), w = el.dataset.w; p[w] = nextCell(p[w]); if (p[w] === 'need' && p.status === 'bought') p.status = 'researching'; render();
       try { await store.upsert('products', {id: p.id, category_id: p.category_id, name: p.name, hume: p.hume || null, home: p.home || null, status: p.status || 'researching'}); } catch (er) { toast('Could not save. Pull to refresh.'); refresh(); } break; }
     case 'flt': S.flt = id; render(); break;
