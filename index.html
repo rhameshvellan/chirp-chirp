@@ -265,7 +265,7 @@ function rowHTML(x, multi) {
   else if (x.dl != null && x.dl <= 7) badges.push(`<span class="b w">${x.dl === 0 ? 'Ends today' : 'Ends in ' + x.dl + 'd'}</span>`);
   if (/\b(\d+\s*(pcs?\s*)?left|low stock|last (one|piece|unit))\b/i.test(x.notes || '')) badges.push('<span class="b w">Low stock</span>');
   const meta = [x.colour, leadTxt(x.lead_days) + (x.arrive && x.lead_days > 0 ? ' (by ' + fmtDate(x.arrive) + ')' : ''), x.valid_till ? 'deal till ' + fmtDate(x.valid_till) : '', x.found_by ? 'by ' + x.found_by : '', x.notes].filter(Boolean).map(esc).join(' · ');
-  const hs = heartSet(x), hearts = multi ? PEOPLE.map(n => `<button class="hrt${hs.has(n) ? ' on' : ''}" data-act="heart" data-id="${x.id}" data-who="${esc(n)}" aria-label="${esc(n)} likes this">${esc(n[0])} ♥</button>`).join('') : '';
+  const hearts = '';
   return `<div class="row${x.expired ? ' exp' : ''}${x.late ? ' late' : ''}" data-act="editPrice" data-id="${x.id}">
     <div class="row-top"><span class="shop">${x.screenshot_path ? `<button class="shot" data-act="viewShot" data-id="${x.id}" aria-label="View screenshot"><svg class="ic"><use href="#i-photo"/></svg></button>` : ''}${esc(x.shop || 'Shop not set')} ${badges.join('')}</span><span class="amt">${money(x.price)}</span></div>
     ${meta ? `<div class="row-meta">${meta}</div>` : ''}${hearts ? `<div style="margin-top:6px">${hearts}</div>` : ''}</div>`;
@@ -323,7 +323,6 @@ function cardHTML(p, idx, total) {
     ${p.notes ? `<div class="row-meta">${esc(p.notes)}</div>` : ''}
     ${best ? `<div class="best" data-act="${one ? 'editPrice' : 'toggle'}" data-id="${one ? best.id : p.id}"><div><span class="from">${label}</span><span class="big">${money(best.price)}</span>
       <div class="at">${esc(best.shop || 'Shop not set')}${best.colour ? ' · ' + esc(best.colour) : ''}</div>${when ? `<div class="when">${esc(when)}</div>` : ''}</div>${imgHTML(p)}</div>` : (['bought', 'skipped'].includes(st) ? '' : `<div class="best"><div class="none" style="margin:0">No prices yet</div>${imgHTML(p)}</div>`)}
-    ${multi ? leanHTML(rows) : ''}
     ${cols.length ? `<div class="cols">${cols.map(x => `<span class="col">${esc(x.colour)} <b>${money(x.price)}</b></span>`).join('')}</div>` : ''}
     ${rows.length > 1 ? `<button class="more" data-act="toggle" data-id="${p.id}">${open ? 'Hide prices' : 'See all ' + rows.length + ' prices'}</button>` : ''}
     ${open ? rows.map(x => rowHTML(x, multi)).join('') : ''}
