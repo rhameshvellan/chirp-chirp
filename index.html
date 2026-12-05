@@ -364,16 +364,18 @@ function homeHTML() {
       ${S.cats.map(c => { const ps = S.products.filter(p => p.category_id === c.id && p.status !== 'skipped'), dn = ps.filter(p => !needs(p)).length; if (!ps.length) return '';
         return `<div class="crow" data-act="openCat" data-id="${c.id}"><span>${esc(c.name)}</span><span class="n">${dn} / ${ps.length}</span></div>`; }).join('')}</div>`;
 }
-function cellBtn(p, w) { const v = p[w]; return `<button class="cell cl-${v || 'none'}" data-act="cell" data-id="${p.id}" data-w="${w}" aria-label="${w} ${v || 'not set'}">${v ? CELLS[v] : '+'}</button>`; }
+function cellBtn(p, w) { const v = p[w];
+  if (v === 'have' || v === 'na') return `<span class="cell cl-${v}" style="display:block;text-align:center">${CELLS[v]}</span>`;
+  return `<button class="cell cl-${v || 'none'}" data-act="cell" data-id="${p.id}" data-w="${w}" aria-label="${w} ${v || 'not set'}">${v ? CELLS[v] : '+'}</button>`; }
 function placesHTML() {
   const pf = S.pf || 'all', cnt = k => ({h: S.products.filter(p => p[k] === 'have').length, n: S.products.filter(p => p[k] === 'need').length});
   const a = cnt('hume'), b = cnt('home');
   const items = S.products.filter(p => pf === 'all' ? true : p[pf] === 'need');
   const sec = S.cats.map(c => { const ps = items.filter(p => p.category_id === c.id).sort(sortFn); if (!ps.length) return '';
-    return `<div class="up" id="sec-${c.id}" style="scroll-margin-top:56px"><div class="up-h" style="display:grid;grid-template-columns:1fr 78px 78px;gap:6px"><span>${esc(c.name)}</span><span>Hume</span><span>210B</span></div>${ps.map(p => `<div class="crow" style="display:grid;grid-template-columns:1fr 78px 78px;gap:6px"><span data-act="editProduct" data-id="${p.id}">${esc(p.name)}${p.source && (p.hume === 'have' || p.home === 'have') ? `<div class="row-meta">from ${esc(p.source)}</div>` : ''}</span>${placed(p) ? cellBtn(p, 'hume') + cellBtn(p, 'home') : `<button class="cell cl-${needs(p) ? 'need' : 'have'}" style="grid-column:2 / 4" data-act="unplaced" data-id="${p.id}">${needs(p) ? 'To get' : p.status === 'skipped' ? 'Skip' : 'Have'}</button>`}</div>`).join('')}</div>`; }).join('');
+    return `<div class="up" id="sec-${c.id}" style="scroll-margin-top:56px"><div class="up-h" style="display:grid;grid-template-columns:1fr 78px 78px;gap:6px"><span>${esc(c.name)}</span><span>Hume</span><span>210B</span></div>${ps.map(p => `<div class="crow" style="display:grid;grid-template-columns:1fr 78px 78px;gap:6px"><span data-act="editProduct" data-id="${p.id}">${esc(p.name)}${p.source && (p.hume === 'have' || p.home === 'have') ? `<div class="row-meta">from ${esc(p.source)}</div>` : ''}</span>${placed(p) ? cellBtn(p, 'hume') + cellBtn(p, 'home') : (needs(p) ? `<button class="cell cl-need" style="grid-column:2 / 4" data-act="unplaced" data-id="${p.id}">To get</button>` : `<span class="cell cl-have" style="grid-column:2 / 4;display:block;text-align:center">${p.status === 'skipped' ? 'Skip' : 'Have'}</span>`)}</div>`).join('')}</div>`; }).join('');
   return `${tipHTML('places')}<div class="two"><div class="wk" data-act="pf" data-id="${pf === 'hume' ? 'all' : 'hume'}" style="margin:0;cursor:pointer${pf === 'hume' ? ';border-color:var(--pri)' : ''}"><div class="sub">Hume</div><b class="big2">${a.h}</b> <span class="status">have</span><div class="row-meta">${a.n} to get</div></div>
       <div class="wk" data-act="pf" data-id="${pf === 'home' ? 'all' : 'home'}" style="margin:0;cursor:pointer${pf === 'home' ? ';border-color:var(--pri)' : ''}"><div class="sub">210B</div><b class="big2">${b.h}</b> <span class="status">have</span><div class="row-meta">${b.n} to get</div></div></div>
-    <p class="status" style="margin:10px 2px 12px">${pf === 'all' ? 'Tap a box to change it: Need → Have → Not needed. Tap Hume or 210B above to see only what is still to get there.' : 'Showing only what is still to get at ' + (pf === 'hume' ? 'Hume' : '210B') + '. Tap the box again to show everything.'}</p>
+    <p class="status" style="margin:10px 2px 12px">${pf === 'all' ? 'Tap Need when you get it and it turns to Have. Have and Not needed are locked; to change them, tap the item name. Tap Hume or 210B above to see only what is still to get there.' : 'Showing only what is still to get at ' + (pf === 'hume' ? 'Hume' : '210B') + '. Tap the box again to show everything.'}</p>
     ${sec ? `<div class="chips jump">${S.cats.filter(c => items.some(p => p.category_id === c.id)).map(c => `<button class="chip sm" data-act="jump" data-id="${c.id}">${esc(c.name)}</button>`).join('')}</div>` + sec : '<div class="empty">Nothing left to get. 🎉</div>'}`;
 }
 function moneyHTML() {
@@ -432,6 +434,15 @@ function sheet(title, body, onMount) {
   onMount && onMount($('#layer .sheet'));
 }
 const closeSheet = () => $('#layer').innerHTML = '';
+function undoToast(msg, undo) {
+  document.querySelector('.utoast')?.remove();
+  const t = document.createElement('div'); t.className = 'utoast';
+  t.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:90px;background:var(--tx);color:var(--bg);padding:8px 8px 8px 14px;border-radius:12px;font-size:14px;z-index:30;width:max-content;display:flex;gap:12px;align-items:center;max-width:92%;box-shadow:0 4px 14px rgba(0,0,0,.2)';
+  t.innerHTML = `<span></span><button style="border:none;color:var(--pri);font-weight:700;padding:6px 10px">Undo</button>`;
+  t.querySelector('span').textContent = msg;
+  t.querySelector('button').onclick = () => { t.remove(); undo(); };
+  document.body.appendChild(t); setTimeout(() => t.remove(), 5000);
+}
 function toast(msg) {
   const t = document.createElement('div');
   t.textContent = msg; t.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:90px;background:var(--pri);color:var(--onpri);padding:8px 14px;border-radius:10px;font-size:14px;z-index:30;max-width:90%';
@@ -654,13 +665,19 @@ document.addEventListener('click', async e => {
     case 'exportCosts': { const rows = [['Date', 'What', 'Amount', 'Type', 'Paid by', 'Notes'], ...S.costs.map(c => [c.spent_on, c.what, c.amount, KINDS[c.kind] || 'Other', c.paid_by || '', c.notes || ''])];
       const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n'); const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'})); a.download = 'chirp-chirp-costs.csv'; a.click(); break; }
-    case 'unplaced': { const p = S.products.find(x => x.id === id); p.status = needs(p) ? 'bought' : p.status === 'bought' ? 'skipped' : 'researching'; render();
-      try { await store.upsert('products', {id: p.id, category_id: p.category_id, name: p.name, status: p.status}); } catch (er) { toast('Could not save. Pull to refresh.'); refresh(); } break; }
+    case 'unplaced': { const p = S.products.find(x => x.id === id); if (!needs(p)) break; const prev = p.status; p.status = 'bought'; render();
+      const save = async () => { try { await store.upsert('products', {id: p.id, category_id: p.category_id, name: p.name, status: p.status}); } catch (er) { toast('Could not save. Pull to refresh.'); refresh(); } };
+      await save(); undoToast(p.name + ': Have', async () => { p.status = prev; render(); await save(); }); break; }
     case 'pf': S.pf = id; render(); break;
     case 'jump': document.getElementById('sec-' + id)?.scrollIntoView({behavior: 'smooth', block: 'start'}); break;
     case 'tipOff': ls.set('cc_tip_' + id, true); render(); break;
-    case 'cell': { const p = S.products.find(x => x.id === id), w = el.dataset.w; p[w] = nextCell(p[w]); if (p[w] === 'need' && p.status === 'bought') p.status = 'researching'; render();
-      try { await store.upsert('products', {id: p.id, category_id: p.category_id, name: p.name, hume: p.hume || null, home: p.home || null, status: p.status || 'researching'}); } catch (er) { toast('Could not save. Pull to refresh.'); refresh(); } break; }
+    case 'cell': { const p = S.products.find(x => x.id === id), w = el.dataset.w, prev = {[w]: p[w], status: p.status};
+      if (p[w] === 'have' || p[w] === 'na') break;
+      p[w] = p[w] === 'need' ? 'have' : 'need'; if (p[w] === 'need' && p.status === 'bought') p.status = 'researching'; render();
+      const save = async () => { try { await store.upsert('products', {id: p.id, category_id: p.category_id, name: p.name, hume: p.hume || null, home: p.home || null, status: p.status || 'researching'}); } catch (er) { toast('Could not save. Pull to refresh.'); refresh(); } };
+      await save();
+      undoToast(`${p.name}: ${CELLS[p[w]]} at ${w === 'hume' ? 'Hume' : '210B'}`, async () => { Object.assign(p, prev); render(); await save(); });
+      break; }
     case 'flt': S.flt = id; render(); break;
     case 'importPriya': importPriya(); break;
     case 'refresh': await refresh(); toast('Up to date'); break;
