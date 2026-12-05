@@ -271,7 +271,7 @@ function rowHTML(x, multi) {
     ${meta ? `<div class="row-meta">${meta}</div>` : ''}${hearts ? `<div style="margin-top:6px">${hearts}</div>` : ''}</div>`;
 }
 function imgHTML(p) {
-  return p.image_path ? `<img class="pimg" alt="" referrerpolicy="no-referrer" data-path="${esc(p.image_path)}">` : `<span class="pph" data-act="editProduct" data-id="${p.id}" aria-label="Add photo"><svg class="ic"><use href="#i-photo"/></svg></span>`;
+  return p.image_path ? `<img class="pimg" alt="" referrerpolicy="no-referrer" data-path="${esc(p.image_path)}">` : '';
 }
 const URLS = {};
 function loadThumbs() {
@@ -345,8 +345,8 @@ function upHTML() {
     return `<div class="up-r" data-act="goto" data-id="${i.p.id}"><span>${esc(i.p.name)}</span><span class="b ${n <= 7 ? 'd' : n <= 21 ? 'w' : 'ok'}">${i.decideBy ? 'Decide' : 'Need'} ${inDays(n)}</span></div>`; }).join('')}</div>`;
 }
 const TIPS = {
-  places: ['How this page works', 'Each row is one item. Tap an item name to edit it or add a photo. The chips under the totals jump to a category and stay at the top as you scroll.'],
-  lists: ['How this page works', 'Pick a list with the chips. Tap “+ Add a price” at the bottom to log a price, then attach a screenshot of the listing to fill in the details. Each card shows every price found for that item.']
+  places: ['How this page works', 'Each row is one item. Tap an item name to edit it. The chips under the totals jump to a category and stay at the top as you scroll.'],
+  lists: ['How this page works', 'Pick a list with the chips. Tap “+ Add a price” at the bottom to log a price and fill in the shop and price. Each card shows every price found for that item.']
 };
 function tipHTML(k) { const t = TIPS[k]; if (!t || ls.get('cc_tip_' + k, false)) return '';
   return `<div class="tip"><b>${t[0]}</b>${t[1]}<button class="x" data-act="tipOff" data-id="${k}" aria-label="Hide tip">×</button></div>`; }
@@ -469,7 +469,6 @@ function priceSheet({price = null, productId = null, file = null} = {}) {
     <label class="f">Notes</label><input class="t" id="fnotes" value="${esc(x.notes)}" placeholder="2 pcs left">
     <div class="qchips" id="nchips">${['Low stock', 'Last piece', 'Online only', 'In store', 'Free delivery', 'Comes with gift'].map(n => `<button type="button">${n}</button>`).join('')}</div>
     <label class="f">Link (optional)</label><input class="t" id="flink" type="url" value="${esc(x.link)}" placeholder="https://">
-    ${file || x.screenshot_path ? '' : '<div class="actions"><button type="button" id="fattach"><svg class="ic"><use href="#i-photo"/></svg> Attach screenshot</button></div>'}
     <div class="err" id="esave"></div>
     <div class="actions">${price ? '<button class="danger" id="fdel">Delete</button>' : ''}<button class="pri" id="fsave">Save</button></div>`, root => {
     const fcat = root.querySelector('#fcat'), fprod = root.querySelector('#fprod'), fnew = root.querySelector('#fnewprod');
@@ -525,41 +524,15 @@ function productSheet(p) {
     <div class="two"><div><label class="f">At Hume</label><select class="t" id="phume">${cellOpts(p.hume)}</select></div><div><label class="f">At 210B</label><select class="t" id="phome">${cellOpts(p.home)}</select></div></div>
     <div><label class="f">From (hand-me-down)</label><input class="t" id="psrc" value="${esc(p.source || '')}" placeholder="Priya"></div>
     <label class="f">Notes</label><input class="t" id="pno" value="${esc(p.notes)}" placeholder="Fits in car boot, 6.5kg">
-    <label class="f">Photo</label><div class="thumb"><img id="pimgp" alt="" referrerpolicy="no-referrer" ${p.image_path ? `data-path="${esc(p.image_path)}"` : 'hidden'}><div class="qchips"><button type="button" id="pphoto">${p.image_path ? 'Change photo' : 'Add photo'}</button>${p.image_path ? '<button type="button" id="pnophoto">Remove</button>' : ''}<button type="button" id="pauto" class="pri">✨ Auto-find image</button><button type="button" id="pfind">Search by hand</button></div></div>
-    <div class="status" id="pst"></div>
-    <input class="t" id="pweb" type="url" placeholder="Official product page link (filled in automatically)" value="${esc(p.link || '')}" style="margin-top:6px">
-    <input class="t" id="plink" type="url" placeholder="Or paste the image link from the official store" value="${/^https?:/i.test(p.image_path || '') ? esc(p.image_path) : ''}" style="margin-top:6px">
     <div class="actions">${isNew ? '' : '<button class="danger" id="pd">Delete</button>'}<button class="pri" id="ps">Save</button></div>`, root => {
-    let newFile = null, removed = false; const pim = root.querySelector('#pimgp');
-    if (p.image_path) loadThumbs();
-    root.querySelector('#pphoto').onclick = () => pickFile(f => { newFile = f; removed = false; pim.hidden = false; pim.removeAttribute('data-path'); pim.src = URL.createObjectURL(f); });
-    root.querySelector('#pfind').onclick = () => { const n = root.querySelector('#pn').value.trim(); if (!n) { root.querySelector('#pe').textContent = 'Type the product name first'; return; } window.open('https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(n + ' official'), '_blank'); };
-    const pl = root.querySelector('#plink'); pl.oninput = () => { const v = pl.value.trim(); if (/^https?:\/\//i.test(v)) { newFile = null; removed = false; pim.hidden = false; pim.removeAttribute('data-path'); pim.src = v; } };
-    root.querySelector('#pauto').onclick = async e => {
-      const n = root.querySelector('#pn').value.trim(), web = root.querySelector('#pweb').value.trim(), st = root.querySelector('#pst');
-      if (!n && !web) { root.querySelector('#pe').textContent = 'Type the product name first'; return; }
-      if (!LIVE) { st.textContent = 'Needs the cloud connection.'; return; }
-      e.target.disabled = true; st.textContent = 'Looking on the official site…';
-      try {
-        const {data, error} = await sb.functions.invoke('product-lookup', {body: /^https?:\/\//i.test(web) ? {url: web} : {q: n}});
-        if (error) throw error;
-        if (data.error || !data.image) { st.textContent = data.error ? 'Could not find a page. Paste the official product page link above and tap again.' : 'Found a page but no picture on it. Try another page link.'; if (data.page) root.querySelector('#pweb').value = data.page; }
-        else { newFile = null; removed = false; root.querySelector('#plink').value = data.image; root.querySelector('#pweb').value = data.page; pim.hidden = false; pim.removeAttribute('data-path'); pim.src = data.image; st.textContent = 'Found: ' + (new DOMParser().parseFromString(data.title || data.page, 'text/html').documentElement.textContent) + '. Right product? Tap Save. If not, paste the correct page link and tap again.'; }
-      } catch (er) { st.textContent = 'Lookup failed: ' + (er.message || er); }
-      e.target.disabled = false;
-    };
-    const np = root.querySelector('#pnophoto'); if (np) np.onclick = () => { removed = true; newFile = null; pim.hidden = true; root.querySelector('#plink').value = ''; np.remove(); };
     root.querySelector('#ps').onclick = async e => {
       const name = root.querySelector('#pn').value.trim(); if (!name) { root.querySelector('#pe').textContent = 'Enter a name'; return; }
       e.target.disabled = true; e.target.textContent = 'Saving…';
       try {
-        let img = p.image_path || null; const link = root.querySelector('#plink').value.trim();
-        if (/^https?:\/\//i.test(link) && !newFile) { if (img !== link) await store.removeShot(img); img = link; }
-        else if (newFile) { img = await store.uploadShot(await shrink(newFile, 500, .78)); await store.removeShot(p.image_path); }
-        else if (removed) { await store.removeShot(p.image_path); img = null; }
+        const img = p.image_path || null;
         const hu = root.querySelector('#phume').value || null, ho = root.querySelector('#phome').value || null, src = root.querySelector('#psrc').value.trim() || null, extra = {};
         const pri = root.querySelector('#pprio').value; if (pri === 'nice' || 'priority' in p) extra.priority = pri; if (hu || 'hume' in p) extra.hume = hu; if (ho || 'home' in p) extra.home = ho; if (src || 'source' in p) extra.source = src;
-        await store.upsert('products', {...extra, id: p.id, category_id: root.querySelector('#pc').value, name, notes: root.querySelector('#pno').value.trim(), need_by: root.querySelector('#pneed').value || null, status: root.querySelector('#pstat').value, image_path: img, link: root.querySelector('#pweb').value.trim() || null, sort: p.sort ?? null});
+        await store.upsert('products', {...extra, id: p.id, category_id: root.querySelector('#pc').value, name, notes: root.querySelector('#pno').value.trim(), need_by: root.querySelector('#pneed').value || null, status: root.querySelector('#pstat').value, image_path: img, link: p.link || null, sort: p.sort ?? null});
         closeSheet(); refresh();
       } catch (er) { e.target.disabled = false; e.target.textContent = 'Save'; root.querySelector('#pe').textContent = 'Could not save: ' + (er.message || er); }
     };
@@ -700,9 +673,7 @@ document.addEventListener('click', async e => {
       if (p.status === 'bought' && !p.source && !S.noCosts) costSheet({pre: {what: p.name, amount: plan(p).best?.price ?? '', product_id: p.id}}); break; }
     case 'goto': { const p = S.products.find(x => x.id === id); S.cat = p.category_id; ls.set('cc_cat', S.cat); S.tab = 'lists'; S.flt = 'all'; S.q = ''; render(); document.getElementById('c-' + id)?.scrollIntoView({behavior: 'smooth', block: 'start'}); break; }
     case 'toggle': S.open.has(id) ? S.open.delete(id) : S.open.add(id); render(); break;
-    case 'add': sheet('Add a price', `<div class="choice"><button class="pri" id="c1"><svg class="ic"><use href="#i-cam"/></svg> From a screenshot</button><button id="c2"><svg class="ic"><use href="#i-pen"/></svg> Type it in</button></div><p class="status">A screenshot fills in the price and shop for you.</p>`, r => {
-      r.querySelector('#c1').onclick = () => { closeSheet(); pickFile(f => priceSheet({file: f})); };
-      r.querySelector('#c2').onclick = () => { closeSheet(); priceSheet(); }; }); break;
+    case 'add': priceSheet(); break;
     case 'snap': pickFile(f => priceSheet({file: f})); break;
     case 'quick': priceSheet(); break;
     case 'addPriceFor': priceSheet({productId: id}); break;
