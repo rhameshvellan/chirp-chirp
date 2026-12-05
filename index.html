@@ -55,6 +55,7 @@ header .hbtn{border:none;padding:6px;color:var(--tx2)}
 .crow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:.5px solid var(--bd);cursor:pointer;font-size:15px}.crow:last-child{border-bottom:none}.crow .n{color:var(--tx2);font-size:13px;white-space:nowrap}
 .hrow{display:flex;justify-content:space-between;gap:8px;padding:8px 4px;border-bottom:.5px solid var(--bd);font-size:14px;color:var(--tx2);cursor:pointer}
 .hrt{border:.5px solid var(--bd2);border-radius:999px;padding:2px 8px;font-size:12px;margin-left:4px;color:var(--tx2)}.hrt.on{background:var(--dbg);color:var(--dtx);border-color:var(--dtx)}
+.cell{border:.5px solid var(--bd2);border-radius:999px;padding:5px 0;font-size:12px;font-weight:600;width:100%;background:transparent;color:var(--tx3);border-style:dashed}.cell.need{background:var(--wbg);color:var(--wtx);border:none}.cell.have{background:var(--okbg);color:var(--oktx);border:none}.cell.na{background:rgba(128,128,128,.15);color:var(--tx2);border:none}
 .lean{font-size:13px;margin:6px 0 0}
 .chip.sm{padding:5px 12px;font-size:13px}.tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;margin:3px 4px 0 0;background:rgba(128,128,128,.15);color:var(--tx2)}.tag.pl{background:var(--okbg);color:var(--oktx)}
 .st.researching{background:var(--wbg);color:var(--wtx)}.st.decided{background:#e3ecfb;color:#1f4f9c}.st.bought{background:var(--okbg);color:var(--oktx)}
@@ -215,7 +216,7 @@ const store = {
 };
 
 /* ---------- State ---------- */
-const S = {tab: ls.get('cc_tab', 'home'), haveOpen: new Set(), costs: [], noCosts: false, flt: 'all', open: new Set(), cats: [], products: [], prices: [], cat: ls.get('cc_cat', null), q: '', searching: false, me: ls.get('cc_me', '')};
+const S = {tab: ls.get('cc_tab', 'places') === 'home' ? 'places' : ls.get('cc_tab', 'places'), haveOpen: new Set(), costs: [], noCosts: false, flt: 'all', open: new Set(), cats: [], products: [], prices: [], cat: ls.get('cc_cat', null), q: '', searching: false, me: ls.get('cc_me', '')};
 
 const normName = n => String(n || '').replace(/\(our home\)/i, '(210B)').replace(/\(Mum.s house\)/i, '(Hume)').trim().toLowerCase();
 function dedupeProducts(ps, prices) {
@@ -290,11 +291,15 @@ async function moveProduct(id, dir) {
 const STATUS = {researching: 'Researching', decided: 'Decided', bought: 'Bought', skipped: 'Not buying'};
 const stLabel = p => (p.status === 'bought' && p.source) ? 'Have' : STATUS[p.status || 'researching'];
 const PLACE = {mums: 'Hume', home: '210B'};
+const CELLS = {need: 'Need', have: 'Have', na: 'Not needed'}, WHERE = [['hume', 'Hume'], ['home', '210B']];
+const placed = p => !!(p.hume || p.home);
+const needs = p => p.hume === 'need' || p.home === 'need' || (!placed(p) && !['bought', 'skipped'].includes(p.status || 'researching'));
 const isFlat = () => !!S.q || S.flt !== 'all';
-const toBuy = p => !['bought', 'skipped'].includes(p.status || 'researching');
-const FLT = {all: () => true, buy: toBuy, mums: p => p.place === 'mums', home: p => p.place === 'home'};
-const tagsHTML = p => (p.place || p.priority === 'nice') ? `<div>${p.place ? `<span class="tag pl">${PLACE[p.place]}</span>` : ''}${p.priority === 'nice' ? '<span class="tag">Nice to have</span>' : ''}</div>` : '';
-const isHave = p => p.status === 'skipped' || (p.status === 'bought' && !!p.source);
+const toBuy = needs, isHave = p => !needs(p);
+const nextCell = v => [null, 'need', 'have', 'na'][([null, 'need', 'have', 'na'].indexOf(v || null) + 1) % 4];
+const FLT = {all: () => true, buy: needs};
+const needWhere = p => WHERE.filter(([k]) => p[k] === 'need').map(x => x[1]).join(' + ');
+const tagsHTML = p => (placed(p) || p.priority === 'nice') ? `<div>${WHERE.filter(([k]) => p[k]).map(([k, l]) => `<span class="tag${p[k] === 'need' ? '' : p[k] === 'have' ? ' pl' : ''}">${l}: ${CELLS[p[k]]}</span>`).join('')}${p.priority === 'nice' ? '<span class="tag">Nice to have</span>' : ''}</div>` : '';
 const EDD = '2027-02-27', KINDS = {gear: 'Baby gear', hospital: 'Hospital', other: 'Other'};
 const PEOPLE = CONFIG.PEOPLE;
 const heartSet = x => new Set((x.hearts || '').split(',').filter(Boolean));
@@ -339,7 +344,7 @@ function upHTML() {
 }
 const pn = p => S.products.filter(x => x.category_id === p).length;
 function homeHTML() {
-  const live = S.products.filter(p => p.status !== 'skipped'), sorted = live.filter(p => p.status === 'bought').length;
+  const live = S.products.filter(p => p.status !== 'skipped'), sorted = live.filter(p => !needs(p)).length;
   const left = daysLeft(EDD), el = Math.max(0, 280 - left), w = Math.floor(el / 7), d = el % 7;
   const next = S.products.filter(p => p.priority !== 'nice' && toBuy(p)).sort((a, b) => (a.need_by || '9999').localeCompare(b.need_by || '9999') || (a.status === 'decided' ? -1 : 0) - (b.status === 'decided' ? -1 : 0) || a.name.localeCompare(b.name)).slice(0, 6);
   const nMust = S.products.filter(p => p.priority !== 'nice' && toBuy(p)).length;
@@ -347,23 +352,22 @@ function homeHTML() {
       <div class="prog"><i style="width:${Math.min(100, Math.round(el / 280 * 100))}%"></i></div></div>
     ${upHTML()}
     <div class="up"><div class="up-h">Must-buy next${nMust > next.length ? ' · ' + nMust + ' in total' : ''}</div>${next.length ? next.map(p => { const b = plan(p).best;
-      return `<div class="crow" data-act="goto" data-id="${p.id}"><span>${esc(p.name)}${p.place ? ` <span class="tag pl">${PLACE[p.place]}</span>` : ''}</span><span class="n">${b ? money(b.price) : 'no price yet'}</span></div>`; }).join('') : '<div class="status" style="padding:8px 0">Nothing urgent. 🎉</div>'}</div>
+      return `<div class="crow" data-act="goto" data-id="${p.id}"><span>${esc(p.name)}${placed(p) ? ` <span class="tag">${esc(needWhere(p))}</span>` : ''}</span><span class="n">${b ? money(b.price) : 'no price yet'}</span></div>`; }).join('') : '<div class="status" style="padding:8px 0">Nothing urgent. 🎉</div>'}</div>
     <div class="up"><div class="up-h">Sorted so far · ${sorted} of ${live.length}</div><div class="prog" style="margin:0 0 6px"><i style="width:${live.length ? Math.round(sorted / live.length * 100) : 0}%"></i></div>
-      ${S.cats.map(c => { const ps = S.products.filter(p => p.category_id === c.id && p.status !== 'skipped'), dn = ps.filter(p => p.status === 'bought').length; if (!ps.length) return '';
+      ${S.cats.map(c => { const ps = S.products.filter(p => p.category_id === c.id && p.status !== 'skipped'), dn = ps.filter(p => !needs(p)).length; if (!ps.length) return '';
         return `<div class="crow" data-act="openCat" data-id="${c.id}"><span>${esc(c.name)}</span><span class="n">${dn} / ${ps.length}</span></div>`; }).join('')}</div>`;
 }
+function cellBtn(p, w) { const v = p[w]; return `<button class="cell ${v || 'none'}" data-act="cell" data-id="${p.id}" data-w="${w}" aria-label="${w} ${v || 'not set'}">${v ? CELLS[v] : '+'}</button>`; }
 function placesHTML() {
-  const ALIAS = {'baby camera + sd card': 'Baby camera', 'changing station / mat': 'Changing station', 'cot': 'Cot set', 'baby mat': 'Playmat'}, key = p => { const b = p.name.replace(/\s*\((Hume|210B)\)\s*$/, '').trim(); return ALIAS[b.toLowerCase()] || b; }, rows = {};
-  S.products.filter(p => p.place).forEach(p => { const r = rows[key(p)] = rows[key(p)] || {}; r[p.place] = r[p.place] || p; });
-  const have = p => p.status === 'bought', cell = p => !p ? '<span class="n">—</span>' : p.status === 'skipped' ? '<span class="n">Skip</span>' : have(p) ? '<span class="b ok">Have</span>' : (b => `<span class="b ${p.priority === 'nice' ? '' : 'w'}">${b ? money(b.price) : 'To get'}</span>`)(plan(p).best);
-  const cnt = pl => { const ps = S.products.filter(p => p.place === pl && p.status !== 'skipped'); return {h: ps.filter(have).length, n: ps.length - ps.filter(have).length}; };
-  const a = cnt('mums'), b = cnt('home'), none = S.products.filter(p => !p.place && toBuy(p)).length;
-  const list = Object.entries(rows).sort((x, y) => ((y[1].home && toBuy(y[1].home)) - (x[1].home && toBuy(x[1].home))) || x[0].localeCompare(y[0]));
-  return `<div class="two"><div class="wk" style="margin:0"><div class="sub">${PLACE.mums}</div><b class="big2">${a.h}</b> <span class="status">have</span>${a.n ? `<div class="row-meta">${a.n} still to get</div>` : ''}</div>
-      <div class="wk" style="margin:0"><div class="sub">${PLACE.home}</div><b class="big2">${b.h}</b> <span class="status">have</span><div class="row-meta">${b.n} still to get</div></div></div>
-    <div class="up" style="margin-top:14px"><div class="up-h" style="display:grid;grid-template-columns:1fr 74px 74px;gap:6px"><span>Item</span><span>${PLACE.mums}</span><span>${PLACE.home}</span></div>
-      ${list.map(([k, r]) => `<div class="crow" style="display:grid;grid-template-columns:1fr 74px 74px;gap:6px" data-act="goto" data-id="${(r.home || r.mums).id}"><span>${esc(k)}</span>${cell(r.mums)}${cell(r.home)}</div>`).join('')}</div>
-    ${none ? `<button class="addrow" data-act="tab" data-id="lists" style="padding:4px 0">${none} more items aren't tied to a place (diapers, stroller…) · see Lists</button>` : ''}`;
+  const pf = S.pf || 'all', cnt = k => ({h: S.products.filter(p => p[k] === 'have').length, n: S.products.filter(p => p[k] === 'need').length});
+  const a = cnt('hume'), b = cnt('home');
+  const items = S.products.filter(p => pf === 'all' ? true : p[pf] === 'need');
+  const sec = S.cats.map(c => { const ps = items.filter(p => p.category_id === c.id).sort(sortFn); if (!ps.length) return '';
+    return `<div class="up"><div class="up-h" style="display:grid;grid-template-columns:1fr 78px 78px;gap:6px"><span>${esc(c.name)}</span><span>Hume</span><span>210B</span></div>${ps.map(p => `<div class="crow" style="display:grid;grid-template-columns:1fr 78px 78px;gap:6px"><span data-act="editProduct" data-id="${p.id}">${esc(p.name)}${p.source && (p.hume === 'have' || p.home === 'have') ? `<div class="row-meta">from ${esc(p.source)}</div>` : ''}</span>${placed(p) ? cellBtn(p, 'hume') + cellBtn(p, 'home') : `<span style="grid-column:2 / 4;text-align:center" class="${needs(p) ? 'b w' : 'b ok'}" data-act="editProduct" data-id="${p.id}">${needs(p) ? 'To get · anywhere' : p.status === 'skipped' ? 'Skip' : 'Have · anywhere'}</span>`}</div>`).join('')}</div>`; }).join('');
+  return `<div class="two"><div class="wk" data-act="pf" data-id="${pf === 'hume' ? 'all' : 'hume'}" style="margin:0;cursor:pointer${pf === 'hume' ? ';border-color:var(--pri)' : ''}"><div class="sub">Hume</div><b class="big2">${a.h}</b> <span class="status">have</span><div class="row-meta">${a.n} to get</div></div>
+      <div class="wk" data-act="pf" data-id="${pf === 'home' ? 'all' : 'home'}" style="margin:0;cursor:pointer${pf === 'home' ? ';border-color:var(--pri)' : ''}"><div class="sub">210B</div><b class="big2">${b.h}</b> <span class="status">have</span><div class="row-meta">${b.n} to get</div></div></div>
+    <p class="status" style="margin:10px 2px 12px">${pf === 'all' ? 'Tap a cell to change it: Need → Have → Not needed. Tap Hume or 210B above to see only what is still needed there.' : 'Showing only what is still needed at ' + (pf === 'hume' ? 'Hume' : '210B') + '. Tap the box again to show everything.'}</p>
+    ${sec || '<div class="empty">Nothing left to get. 🎉</div>'}`;
 }
 function moneyHTML() {
   if (S.noCosts) return `<div class="up"><div class="up-h">Money tracker needs one-time setup</div><p class="status">The costs table doesn't exist yet. Ask Claude to set it up, or run the setup SQL in Supabase.</p></div>`;
@@ -378,12 +382,12 @@ function moneyHTML() {
 function listsHTML(q, flat, list, nBuy) {
   const rest = list.filter(p => !isHave(p)), haves = list.filter(isHave), key = S.flt + '|' + S.cat + '|' + q, open = S.haveOpen.has(key);
   return `${S.searching ? `<input class="t" id="search" placeholder="Search products, shops, colours" value="${esc(S.q)}">` : ''}
-    <div class="chips">${[['all', 'All'], ['buy', 'Still to buy · ' + nBuy], ['mums', 'At Hume'], ['home', 'At 210B']].map(([k, l]) => `<button class="chip sm${S.flt === k ? ' on' : ''}" data-act="flt" data-id="${k}">${l}</button>`).join('')}</div>
+    <div class="chips">${[['all', 'All'], ['buy', 'Still to get · ' + nBuy]].map(([k, l]) => `<button class="chip sm${S.flt === k ? ' on' : ''}" data-act="flt" data-id="${k}">${l}</button>`).join('')}</div>
     ${flat ? '' : `<div class="chips">${S.cats.map(c => `<button class="chip${c.id === S.cat ? ' on' : ''}" data-act="cat" data-id="${c.id}">${esc(c.name)}</button>`).join('')}<button class="chip" data-act="addCat">+ New list</button></div>`}
     ${rest.length ? rest.map((p, i) => cardHTML(p, i, rest.length)).join('') : haves.length ? '' : `<div class="empty">${flat ? 'Nothing here' : 'Nothing here yet.<br>Tap “Add a price” to start your list.'}</div>`}
-    ${haves.length ? `<button class="more" data-act="haveToggle" data-id="${esc(key)}">Already have / not buying (${haves.length}) ${open ? '▲' : '▼'}</button>${open ? haves.map(p => `<div class="hrow" data-act="editProduct" data-id="${p.id}"><span>${esc(p.name)}</span><span>${p.status === 'skipped' ? 'Not buying' : [p.place ? PLACE[p.place] : '', p.source && p.source !== PLACE.mums ? 'from ' + esc(p.source) : ''].filter(Boolean).join(' · ')}</span></div>`).join('') : ''}` : ''}
+    ${haves.length ? `<button class="more" data-act="haveToggle" data-id="${esc(key)}">Already have / not buying (${haves.length}) ${open ? '▲' : '▼'}</button>${open ? haves.map(p => `<div class="hrow" data-act="editProduct" data-id="${p.id}"><span>${esc(p.name)}</span><span>${p.status === 'skipped' ? 'Not buying' : [WHERE.filter(([k]) => p[k] === 'have').map(x => x[1]).join(' + '), p.source ? 'from ' + esc(p.source) : ''].filter(Boolean).join(' · ')}</span></div>`).join('') : ''}` : ''}
     ${flat ? '' : `<button class="addrow" data-act="newProduct" style="padding:4px 0">+ Add another item to this list</button>`}
-    ${!flat && needImport() ? `<button class="addrow" data-act="importPriya" style="padding:4px 0">Import Priya's list (one time)</button>` : ''}`;
+    ${!flat && !LIVE && needImport() ? `<button class="addrow" data-act="importPriya" style="padding:4px 0">Import Priya's list (one time)</button>` : ''}`;
 }
 function render() {
   if (LIVE && !S.session) return renderLogin();
@@ -401,7 +405,7 @@ function render() {
       <button class="hbtn" data-act="refresh" aria-label="Refresh"><svg class="ic"><use href="#i-refresh"/></svg></button>
       ${S.tab === 'lists' ? '<button class="hbtn" data-act="search" aria-label="Search"><svg class="ic"><use href="#i-search"/></svg></button>' : ''}</div></header>
     ${LIVE ? '' : '<div class="demo">Demo mode — data stays on this phone until the cloud is connected.</div>'}
-    <div class="tabs">${[['home', 'Home'], ['lists', 'Lists'], ['places', 'Places'], ['money', 'Money']].map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-act="tab" data-id="${k}">${l}</button>`).join('')}</div>
+    <div class="tabs">${[['places', 'Have / Need'], ['lists', 'Lists'], ['home', 'Home'], ['money', 'Money']].map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-act="tab" data-id="${k}">${l}</button>`).join('')}</div>
     ${S.tab === 'home' ? homeHTML() : S.tab === 'places' ? placesHTML() : S.tab === 'money' ? moneyHTML() : listsHTML(q, flat, list, nBuy)}`;
   const si = $('#search'); if (si) { si.oninput = () => { S.q = si.value; const pos = si.selectionStart; render(); const n = $('#search'); n.focus(); n.setSelectionRange(pos, pos); }; }
   loadThumbs();
@@ -500,6 +504,7 @@ function priceSheet({price = null, productId = null, file = null} = {}) {
   });
 }
 
+const cellOpts = v => '<option value="">Not set</option>' + Object.entries(CELLS).map(([k, l]) => `<option value="${k}"${v === k ? ' selected' : ''}>${l}</option>`).join('');
 function productSheet(p) {
   const isNew = !p; p = p || {id: uid(), category_id: S.cat, name: '', notes: ''};
   sheet(isNew ? 'New product' : 'Edit product', `
@@ -509,8 +514,8 @@ function productSheet(p) {
     <div class="two"><div><label class="f">Need by</label><input class="t" id="pneed" type="date" value="${esc(p.need_by || '')}"></div>
       <div><label class="f">Status</label><select class="t" id="pstat">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${(p.status || 'researching') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div></div>
     <div class="two"><div><label class="f">Priority</label><select class="t" id="pprio"><option value="must"${p.priority !== 'nice' ? ' selected' : ''}>Must have</option><option value="nice"${p.priority === 'nice' ? ' selected' : ''}>Nice to have</option></select></div><div></div></div>
-    <div class="two"><div><label class="f">Where</label><select class="t" id="pplace"><option value="">Anywhere / travels</option>${Object.entries(PLACE).map(([k, v]) => `<option value="${k}"${p.place === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
-      <div><label class="f">From</label><input class="t" id="psrc" value="${esc(p.source || '')}" placeholder="Priya"></div></div>
+    <div class="two"><div><label class="f">At Hume</label><select class="t" id="phume">${cellOpts(p.hume)}</select></div><div><label class="f">At 210B</label><select class="t" id="phome">${cellOpts(p.home)}</select></div></div>
+    <div><label class="f">From (hand-me-down)</label><input class="t" id="psrc" value="${esc(p.source || '')}" placeholder="Priya"></div>
     <label class="f">Notes</label><input class="t" id="pno" value="${esc(p.notes)}" placeholder="Fits in car boot, 6.5kg">
     <label class="f">Photo</label><div class="thumb"><img id="pimgp" alt="" referrerpolicy="no-referrer" ${p.image_path ? `data-path="${esc(p.image_path)}"` : 'hidden'}><div class="qchips"><button type="button" id="pphoto">${p.image_path ? 'Change photo' : 'Add photo'}</button>${p.image_path ? '<button type="button" id="pnophoto">Remove</button>' : ''}<button type="button" id="pauto" class="pri">✨ Auto-find image</button><button type="button" id="pfind">Search by hand</button></div></div>
     <div class="status" id="pst"></div>
@@ -544,8 +549,8 @@ function productSheet(p) {
         if (/^https?:\/\//i.test(link) && !newFile) { if (img !== link) await store.removeShot(img); img = link; }
         else if (newFile) { img = await store.uploadShot(await shrink(newFile, 500, .78)); await store.removeShot(p.image_path); }
         else if (removed) { await store.removeShot(p.image_path); img = null; }
-        const plc = root.querySelector('#pplace').value || null, src = root.querySelector('#psrc').value.trim() || null, extra = {};
-        const pri = root.querySelector('#pprio').value; if (pri === 'nice' || 'priority' in p) extra.priority = pri; if (plc || 'place' in p) extra.place = plc; if (src || 'source' in p) extra.source = src;
+        const hu = root.querySelector('#phume').value || null, ho = root.querySelector('#phome').value || null, src = root.querySelector('#psrc').value.trim() || null, extra = {};
+        const pri = root.querySelector('#pprio').value; if (pri === 'nice' || 'priority' in p) extra.priority = pri; if (hu || 'hume' in p) extra.hume = hu; if (ho || 'home' in p) extra.home = ho; if (src || 'source' in p) extra.source = src;
         await store.upsert('products', {...extra, id: p.id, category_id: root.querySelector('#pc').value, name, notes: root.querySelector('#pno').value.trim(), need_by: root.querySelector('#pneed').value || null, status: root.querySelector('#pstat').value, image_path: img, link: root.querySelector('#pweb').value.trim() || null, sort: p.sort ?? null});
         closeSheet(); refresh();
       } catch (er) { e.target.disabled = false; e.target.textContent = 'Save'; root.querySelector('#pe').textContent = 'Could not save: ' + (er.message || er); }
@@ -669,6 +674,9 @@ document.addEventListener('click', async e => {
     case 'exportCosts': { const rows = [['Date', 'What', 'Amount', 'Type', 'Paid by', 'Notes'], ...S.costs.map(c => [c.spent_on, c.what, c.amount, KINDS[c.kind] || 'Other', c.paid_by || '', c.notes || ''])];
       const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n'); const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'})); a.download = 'chirp-chirp-costs.csv'; a.click(); break; }
+    case 'pf': S.pf = id; render(); break;
+    case 'cell': { const p = S.products.find(x => x.id === id), w = el.dataset.w; p[w] = nextCell(p[w]); if (p[w] === 'need' && p.status === 'bought') p.status = 'researching'; render();
+      try { await store.upsert('products', {id: p.id, category_id: p.category_id, name: p.name, hume: p.hume || null, home: p.home || null, status: p.status || 'researching'}); } catch (er) { toast('Could not save. Pull to refresh.'); refresh(); } break; }
     case 'flt': S.flt = id; render(); break;
     case 'importPriya': importPriya(); break;
     case 'refresh': await refresh(); toast('Up to date'); break;
@@ -676,6 +684,7 @@ document.addEventListener('click', async e => {
     case 'moveDown': moveProduct(id, 1); break;
     case 'cycleStatus': { const p = S.products.find(x => x.id === id); const order = Object.keys(STATUS); p.status = order[(order.indexOf(p.status || 'researching') + 1) % order.length]; render();
       try { await store.upsert('products', {id: p.id, category_id: p.category_id, name: p.name, status: p.status}); } catch (er) { toast('Could not save status'); refresh(); }
+      if (p.status === 'bought' && placed(p)) { WHERE.forEach(([k]) => { if (p[k] === 'need') p[k] = 'have'; }); render(); try { await store.upsert('products', {id: p.id, category_id: p.category_id, name: p.name, hume: p.hume || null, home: p.home || null}); } catch (er) {} }
       if (p.status === 'bought' && !p.source && !S.noCosts) costSheet({pre: {what: p.name, amount: plan(p).best?.price ?? '', product_id: p.id}}); break; }
     case 'goto': { const p = S.products.find(x => x.id === id); S.cat = p.category_id; ls.set('cc_cat', S.cat); S.tab = 'lists'; S.flt = 'all'; S.q = ''; render(); document.getElementById('c-' + id)?.scrollIntoView({behavior: 'smooth', block: 'start'}); break; }
     case 'toggle': S.open.has(id) ? S.open.delete(id) : S.open.add(id); render(); break;
@@ -799,9 +808,9 @@ const PRIYA_ITEMS = [
   ['Mum & hospital', 'Compression socks', 'researching', null, null, 'Buy at the hospital', null, MUST]
 ];
 const MIGRATE_SQL = 'alter table public.products add column if not exists place text, add column if not exists source text, add column if not exists priority text;';
-const needImport = () => !S.products.some(p => p.name === 'Cot set (210B)' || p.name === 'Cot set (our home)') && S.products.every(p => p.name !== 'Priya import done');
+const needImport = () => !S.products.some(p => p.name === 'Cot set (210B)' || p.name === 'Cot set (our home)' || p.name === 'Cot set') && S.products.every(p => p.name !== 'Priya import done');
 async function importPriya() {
-  if (LIVE && S.products.length && !('priority' in S.products[0])) {
+  if (LIVE && S.products.length && !('hume' in S.products[0])) {
     sheet('One quick step first', `<p class="status">Run this once in Supabase (SQL editor), then tap Import again:</p><textarea class="t" rows="4" readonly onclick="this.select()">${esc(MIGRATE_SQL)}</textarea><div class="actions"><button class="pri" data-act="close">Done</button></div>`); return;
   }
   const have = new Set(S.products.map(p => p.name.toLowerCase()));
@@ -813,7 +822,8 @@ async function importPriya() {
   for (const [cat, name, status, place, source, notes, link, priority] of PRIYA_ITEMS) {
     if (have.has(name.toLowerCase())) continue;
     const cid = find(cat).id; sorts[cid] = (sorts[cid] || 0) + 1;
-    rows.push({id: uid(), category_id: cid, name, notes: notes || '', status, place, source, priority, link: link || null, sort: sorts[cid]});
+    const cs = status === 'bought' ? 'have' : status === 'skipped' ? 'na' : 'need';
+    rows.push({id: uid(), category_id: cid, name: name.replace(/ \((Hume|210B)\)$/, ''), notes: notes || '', status, hume: place === 'mums' ? cs : null, home: place === 'home' ? cs : null, source, priority, link: link || null, sort: sorts[cid]});
   }
   try {
     if (catRows.length) await store.upsertMany('categories', catRows);
