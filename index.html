@@ -49,7 +49,14 @@ header .hbtn{border:none;padding:6px;color:var(--tx2)}
 .late{opacity:.45}
 .need{font-size:13px;color:var(--tx2);margin-top:4px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .st{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;border:none}
-.st.skipped{background:rgba(128,128,128,.18);color:var(--tx2)}.chip.sm{padding:5px 12px;font-size:13px}.tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;margin:3px 4px 0 0;background:rgba(128,128,128,.15);color:var(--tx2)}.tag.pl{background:var(--okbg);color:var(--oktx)}
+.st.skipped{background:rgba(128,128,128,.18);color:var(--tx2)}.tabs{display:flex;gap:4px;background:rgba(128,128,128,.12);border-radius:12px;padding:3px;margin-bottom:12px}.tabs button{flex:1;border:none;border-radius:9px;padding:8px 0;font-weight:600;font-size:14px;color:var(--tx2)}.tabs button.on{background:var(--card);color:var(--tx);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.wk{background:var(--card);border:.5px solid var(--bd);border-radius:20px;padding:14px 16px;margin-bottom:14px}.wk b.big2{font-size:22px}
+.prog{height:6px;border-radius:99px;background:rgba(128,128,128,.18);overflow:hidden;margin-top:8px}.prog i{display:block;height:100%;background:var(--pri)}
+.crow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:.5px solid var(--bd);cursor:pointer;font-size:15px}.crow:last-child{border-bottom:none}.crow .n{color:var(--tx2);font-size:13px;white-space:nowrap}
+.hrow{display:flex;justify-content:space-between;gap:8px;padding:8px 4px;border-bottom:.5px solid var(--bd);font-size:14px;color:var(--tx2);cursor:pointer}
+.hrt{border:.5px solid var(--bd2);border-radius:999px;padding:2px 8px;font-size:12px;margin-left:4px;color:var(--tx2)}.hrt.on{background:var(--dbg);color:var(--dtx);border-color:var(--dtx)}
+.lean{font-size:13px;margin:6px 0 0}
+.chip.sm{padding:5px 12px;font-size:13px}.tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;margin:3px 4px 0 0;background:rgba(128,128,128,.15);color:var(--tx2)}.tag.pl{background:var(--okbg);color:var(--oktx)}
 .st.researching{background:var(--wbg);color:var(--wtx)}.st.decided{background:#e3ecfb;color:#1f4f9c}.st.bought{background:var(--okbg);color:var(--oktx)}
 @media (prefers-color-scheme:dark){.st.decided{background:#1c2b45;color:#a9c5f5}}
 .card.done{opacity:.6}
@@ -165,7 +172,7 @@ const LIVE = !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && window.supaba
 const sb = LIVE ? supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY) : null;
 let mem = null;
 const demo = {
-  data() { if (!mem) mem = ls.get('cc_demo', null) || JSON.parse(JSON.stringify(SEED)); return mem; },
+  data() { if (!mem) mem = ls.get('cc_demo', null) || JSON.parse(JSON.stringify(SEED)); mem.costs = mem.costs || []; return mem; },
   save() { if (!ls.set('cc_demo', mem)) toast('Phone storage full — demo data not saved'); }
 };
 const store = {
@@ -173,7 +180,8 @@ const store = {
     if (!LIVE) return demo.data();
     const [a, b, c] = await Promise.all([sb.from('categories').select('*').order('sort'), sb.from('products').select('*').order('name'), sb.from('prices').select('*').order('price')]);
     const e = a.error || b.error || c.error; if (e) throw e;
-    return {categories: a.data, products: b.data, prices: c.data};
+    const cr = await sb.from('costs').select('*').order('spent_on', {ascending: false});
+    return {categories: a.data, products: b.data, prices: c.data, costs: cr.error ? null : cr.data};
   },
   async upsert(table, row) {
     if (!LIVE) { const d = demo.data()[table]; const i = d.findIndex(x => x.id === row.id); i >= 0 ? d[i] = {...d[i], ...row} : d.push(row); demo.save(); return; }
@@ -207,10 +215,10 @@ const store = {
 };
 
 /* ---------- State ---------- */
-const S = {flt: 'all', open: new Set(), cats: [], products: [], prices: [], cat: ls.get('cc_cat', null), q: '', searching: false, me: ls.get('cc_me', '')};
+const S = {tab: ls.get('cc_tab', 'home'), haveOpen: new Set(), costs: [], noCosts: false, flt: 'all', open: new Set(), cats: [], products: [], prices: [], cat: ls.get('cc_cat', null), q: '', searching: false, me: ls.get('cc_me', '')};
 
 async function refresh() {
-  try { const d = await store.load(); S.cats = [...d.categories].sort((a, b) => (a.sort || 0) - (b.sort || 0)); S.products = d.products; S.prices = d.prices; }
+  try { const d = await store.load(); S.cats = [...d.categories].sort((a, b) => (a.sort || 0) - (b.sort || 0)); S.products = d.products; S.prices = d.prices; S.noCosts = d.costs === null; S.costs = d.costs || []; }
   catch (e) { toast('Could not load: ' + (e.message || e)); }
   if (!S.cats.find(c => c.id === S.cat)) S.cat = S.cats[0]?.id || null;
   render();
@@ -237,7 +245,7 @@ function plan(p) {
   const cols = {}; live.forEach(x => { const c = x.colour || ''; if (c && (!cols[c] || x.price < cols[c].price)) cols[c] = x; });
   return {rows, live, ok, best, orderBy, decideBy, cols: Object.values(cols).sort((a, b) => a.price - b.price)};
 }
-function rowHTML(x) {
+function rowHTML(x, multi) {
   const badges = [];
   if (x.cheapest) badges.push('<span class="b ok">Best</span>');
   if (x.expired) badges.push('<span class="b d">Deal ended</span>');
@@ -245,9 +253,10 @@ function rowHTML(x) {
   else if (x.dl != null && x.dl <= 7) badges.push(`<span class="b w">${x.dl === 0 ? 'Ends today' : 'Ends in ' + x.dl + 'd'}</span>`);
   if (/\b(\d+\s*(pcs?\s*)?left|low stock|last (one|piece|unit))\b/i.test(x.notes || '')) badges.push('<span class="b w">Low stock</span>');
   const meta = [x.colour, leadTxt(x.lead_days) + (x.arrive && x.lead_days > 0 ? ' (by ' + fmtDate(x.arrive) + ')' : ''), x.valid_till ? 'deal till ' + fmtDate(x.valid_till) : '', x.found_by ? 'by ' + x.found_by : '', x.notes].filter(Boolean).map(esc).join(' · ');
+  const hs = heartSet(x), hearts = multi ? PEOPLE.map(n => `<button class="hrt${hs.has(n) ? ' on' : ''}" data-act="heart" data-id="${x.id}" data-who="${esc(n)}" aria-label="${esc(n)} likes this">${esc(n[0])} ♥</button>`).join('') : '';
   return `<div class="row${x.expired ? ' exp' : ''}${x.late ? ' late' : ''}" data-act="editPrice" data-id="${x.id}">
     <div class="row-top"><span class="shop">${x.screenshot_path ? `<button class="shot" data-act="viewShot" data-id="${x.id}" aria-label="View screenshot"><svg class="ic"><use href="#i-photo"/></svg></button>` : ''}${esc(x.shop || 'Shop not set')} ${badges.join('')}</span><span class="amt">${money(x.price)}</span></div>
-    ${meta ? `<div class="row-meta">${meta}</div>` : ''}</div>`;
+    ${meta ? `<div class="row-meta">${meta}</div>` : ''}${hearts ? `<div style="margin-top:6px">${hearts}</div>` : ''}</div>`;
 }
 function imgHTML(p) {
   return p.image_path ? `<img class="pimg" alt="" referrerpolicy="no-referrer" data-path="${esc(p.image_path)}">` : `<span class="pph" data-act="editProduct" data-id="${p.id}" aria-label="Add photo"><svg class="ic"><use href="#i-photo"/></svg></span>`;
@@ -275,13 +284,17 @@ const PLACE = {mums: "Mum's house", home: 'Our home'};
 const isFlat = () => !!S.q || S.flt !== 'all';
 const toBuy = p => !['bought', 'skipped'].includes(p.status || 'researching');
 const FLT = {all: () => true, buy: toBuy, mums: p => p.place === 'mums', home: p => p.place === 'home'};
-const tagsHTML = p => (p.place || p.source) ? `<div>${p.place ? `<span class="tag pl">${PLACE[p.place]}</span>` : ''}${p.source && p.status === 'bought' && p.source !== PLACE.mums ? `<span class="tag">From ${esc(p.source)}</span>` : ''}</div>` : '';
+const tagsHTML = p => (p.place || p.priority === 'nice') ? `<div>${p.place ? `<span class="tag pl">${PLACE[p.place]}</span>` : ''}${p.priority === 'nice' ? '<span class="tag">Nice to have</span>' : ''}</div>` : '';
+const isHave = p => p.status === 'skipped' || (p.status === 'bought' && !!p.source);
+const EDD = '2027-02-27', KINDS = {gear: 'Baby gear', hospital: 'Hospital', other: 'Other'};
+const PEOPLE = CONFIG.PEOPLE;
+const heartSet = x => new Set((x.hearts || '').split(',').filter(Boolean));
 function cardHTML(p, idx, total) {
   const {rows, live, ok, best, orderBy, decideBy, cols} = plan(p);
   const st = p.status || 'researching';
   const open = S.open.has(p.id);
   const catName = isFlat() ? (S.cats.find(c => c.id === p.category_id)?.name || '') : '';
-  const one = rows.length === 1;
+  const one = rows.length === 1, multi = new Set(rows.map(r => r.colour).filter(Boolean)).size >= 2;
   const dd = decideBy ? daysLeft(decideBy) : null;
   const needBits = [];
   if (p.need_by) needBits.push(`Need by <b>${fmtDate(p.need_by)}</b>`);
@@ -294,10 +307,19 @@ function cardHTML(p, idx, total) {
     ${p.notes ? `<div class="row-meta">${esc(p.notes)}</div>` : ''}
     ${best ? `<div class="best" data-act="${one ? 'editPrice' : 'toggle'}" data-id="${one ? best.id : p.id}"><div><span class="from">${label}</span><span class="big">${money(best.price)}</span>
       <div class="at">${esc(best.shop || 'Shop not set')}${best.colour ? ' · ' + esc(best.colour) : ''}</div>${when ? `<div class="when">${esc(when)}</div>` : ''}</div>${imgHTML(p)}</div>` : (['bought', 'skipped'].includes(st) ? '' : `<div class="best"><div class="none" style="margin:0">No prices yet</div>${imgHTML(p)}</div>`)}
+    ${multi ? leanHTML(rows) : ''}
     ${cols.length ? `<div class="cols">${cols.map(x => `<span class="col">${esc(x.colour)} <b>${money(x.price)}</b></span>`).join('')}</div>` : ''}
     ${rows.length > 1 ? `<button class="more" data-act="toggle" data-id="${p.id}">${open ? 'Hide prices' : 'See all ' + rows.length + ' prices'}</button>` : ''}
-    ${open ? rows.map(rowHTML).join('') : ''}
+    ${open ? rows.map(x => rowHTML(x, multi)).join('') : ''}
     ${['bought', 'skipped'].includes(st) && !rows.length ? '' : `<button class="addrow" data-act="addPriceFor" data-id="${p.id}">+ Add a price</button>`}</div>`;
+}
+function leanHTML(rows) {
+  const by = {}; PEOPLE.forEach(n => by[n] = new Set());
+  rows.forEach(x => { const hs = heartSet(x); PEOPLE.forEach(n => { if (hs.has(n) && x.colour) by[n].add(x.colour); }); });
+  if (!PEOPLE.some(n => by[n].size)) return '';
+  const both = [...by[PEOPLE[0]]].filter(c => PEOPLE.slice(1).every(n => by[n].has(c)));
+  if (PEOPLE.length > 1 && both.length) return `<div class="lean"><span class="b ok">You both like ${esc(both.join(', '))}</span></div>`;
+  return `<div class="lean">${PEOPLE.filter(n => by[n].size).map(n => `<b>${esc(n)}</b>: ${esc([...by[n]].join(', '))}`).join(' · ')}${PEOPLE.every(n => by[n].size) ? ' <span class="b w">Different picks</span>' : ''}</div>`;
 }
 function upHTML() {
   const items = S.products.filter(p => (p.status || 'researching') !== 'bought').map(p => ({p, ...plan(p)})).filter(i => i.decideBy || i.p.need_by)
@@ -305,6 +327,41 @@ function upHTML() {
   if (!items.length) return '';
   return `<div class="up"><div class="up-h">Coming up</div>${items.map(i => { const d = i.decideBy || i.p.need_by, n = daysLeft(d);
     return `<div class="up-r" data-act="goto" data-id="${i.p.id}"><span>${esc(i.p.name)}</span><span class="b ${n <= 7 ? 'd' : n <= 21 ? 'w' : 'ok'}">${i.decideBy ? 'Decide' : 'Need'} ${inDays(n)}</span></div>`; }).join('')}</div>`;
+}
+const pn = p => S.products.filter(x => x.category_id === p).length;
+function homeHTML() {
+  const live = S.products.filter(p => p.status !== 'skipped'), sorted = live.filter(p => p.status === 'bought').length;
+  const left = daysLeft(EDD), el = Math.max(0, 280 - left), w = Math.floor(el / 7), d = el % 7;
+  const next = S.products.filter(p => p.priority !== 'nice' && toBuy(p)).sort((a, b) => (a.need_by || '9999').localeCompare(b.need_by || '9999') || (a.status === 'decided' ? -1 : 0) - (b.status === 'decided' ? -1 : 0) || a.name.localeCompare(b.name)).slice(0, 6);
+  const nMust = S.products.filter(p => p.priority !== 'nice' && toBuy(p)).length;
+  return `<div class="wk"><div class="sub">Praba</div><b class="big2">${w}w ${d}d</b> <span class="status">· ${Math.ceil(left / 7)} weeks to go · due ${fmtDate(EDD)}</span>
+      <div class="prog"><i style="width:${Math.min(100, Math.round(el / 280 * 100))}%"></i></div></div>
+    ${upHTML()}
+    <div class="up"><div class="up-h">Must-buy next${nMust > next.length ? ' · ' + nMust + ' in total' : ''}</div>${next.length ? next.map(p => { const b = plan(p).best;
+      return `<div class="crow" data-act="goto" data-id="${p.id}"><span>${esc(p.name)}${p.place ? ` <span class="tag pl">${PLACE[p.place]}</span>` : ''}</span><span class="n">${b ? money(b.price) : 'no price yet'}</span></div>`; }).join('') : '<div class="status" style="padding:8px 0">Nothing urgent. 🎉</div>'}</div>
+    <div class="up"><div class="up-h">Sorted so far · ${sorted} of ${live.length}</div><div class="prog" style="margin:0 0 6px"><i style="width:${live.length ? Math.round(sorted / live.length * 100) : 0}%"></i></div>
+      ${S.cats.map(c => { const ps = S.products.filter(p => p.category_id === c.id && p.status !== 'skipped'), dn = ps.filter(p => p.status === 'bought').length; if (!ps.length) return '';
+        return `<div class="crow" data-act="openCat" data-id="${c.id}"><span>${esc(c.name)}</span><span class="n">${dn} / ${ps.length}</span></div>`; }).join('')}</div>`;
+}
+function moneyHTML() {
+  if (S.noCosts) return `<div class="up"><div class="up-h">Money tracker needs one-time setup</div><p class="status">The costs table doesn't exist yet. Ask Claude to set it up, or run the setup SQL in Supabase.</p></div>`;
+  const tot = S.costs.reduce((s, c) => s + Number(c.amount || 0), 0), by = {}; S.costs.forEach(c => by[c.kind || 'other'] = (by[c.kind || 'other'] || 0) + Number(c.amount || 0));
+  const decided = S.products.filter(p => p.status === 'decided').reduce((s, p) => s + (plan(p).best?.price || 0), 0);
+  return `<div class="wk"><div class="sub">Spent so far</div><b class="big2">${money(tot)}</b>
+      <div class="row-meta">${Object.entries(KINDS).filter(([k]) => by[k]).map(([k, v]) => v + ' ' + money(by[k])).join(' · ') || 'Nothing logged yet'}</div>
+      ${decided ? `<div class="row-meta">Decided, not yet bought: ${money(decided)}</div>` : ''}</div>
+    <div class="up">${S.costs.length ? S.costs.map(c => `<div class="crow" data-act="editCost" data-id="${c.id}"><span>${esc(c.what)}<div class="row-meta">${fmtDate(c.spent_on)} · ${esc(KINDS[c.kind] || 'Other')}${c.paid_by ? ' · ' + esc(c.paid_by) : ''}</div></span><b>${money(c.amount)}</b></div>`).join('') : '<div class="status" style="padding:8px 0">Tap “Add a cost” to log baby gear, hospital bills and anything else.</div>'}</div>
+    ${S.costs.length ? '<button class="addrow" data-act="exportCosts" style="padding:4px 0">Download as spreadsheet (CSV)</button>' : ''}`;
+}
+function listsHTML(q, flat, list, nBuy) {
+  const rest = list.filter(p => !isHave(p)), haves = list.filter(isHave), key = S.flt + '|' + S.cat + '|' + q, open = S.haveOpen.has(key);
+  return `${S.searching ? `<input class="t" id="search" placeholder="Search products, shops, colours" value="${esc(S.q)}">` : ''}
+    <div class="chips">${[['all', 'All'], ['buy', 'Still to buy · ' + nBuy], ['mums', "At Mum's"], ['home', 'Our home']].map(([k, l]) => `<button class="chip sm${S.flt === k ? ' on' : ''}" data-act="flt" data-id="${k}">${l}</button>`).join('')}</div>
+    ${flat ? '' : `<div class="chips">${S.cats.map(c => `<button class="chip${c.id === S.cat ? ' on' : ''}" data-act="cat" data-id="${c.id}">${esc(c.name)}</button>`).join('')}<button class="chip" data-act="addCat">+ New list</button></div>`}
+    ${rest.length ? rest.map((p, i) => cardHTML(p, i, rest.length)).join('') : haves.length ? '' : `<div class="empty">${flat ? 'Nothing here' : 'Nothing here yet.<br>Tap “Add a price” to start your list.'}</div>`}
+    ${haves.length ? `<button class="more" data-act="haveToggle" data-id="${esc(key)}">Already have / not buying (${haves.length}) ${open ? '▲' : '▼'}</button>${open ? haves.map(p => `<div class="hrow" data-act="editProduct" data-id="${p.id}"><span>${esc(p.name)}</span><span>${p.status === 'skipped' ? 'Not buying' : [p.place ? PLACE[p.place] : '', p.source && p.source !== PLACE.mums ? 'from ' + esc(p.source) : ''].filter(Boolean).join(' · ')}</span></div>`).join('') : ''}` : ''}
+    ${flat ? '' : `<button class="addrow" data-act="newProduct" style="padding:4px 0">+ Add another item to this list</button>`}
+    ${!flat && needImport() ? `<button class="addrow" data-act="importPriya" style="padding:4px 0">Import Priya's list (one time)</button>` : ''}`;
 }
 function render() {
   if (LIVE && !S.session) return renderLogin();
@@ -316,18 +373,14 @@ function render() {
   const ci = id => S.cats.findIndex(c => c.id === id);
   list = [...list].sort(q ? (a, b) => a.name.localeCompare(b.name) : flat ? (a, b) => (ci(a.category_id) - ci(b.category_id)) || sortFn(a, b) : sortFn);
   const nBuy = S.products.filter(toBuy).length;
+  $('#bar .in').innerHTML = S.tab === 'money' ? '<button class="pri" data-act="addCost">+ Add a cost</button>' : '<button class="pri" data-act="add">+ Add a price</button>';
   $('#app').innerHTML = `
     <header><div><h1>Chirp chirp 🐣</h1><div class="sub">${S.me ? 'Hi ' + esc(S.me) + ' · ' : ''}${S.products.length} item${S.products.length === 1 ? '' : 's'} on your list</div></div><div>
       <button class="hbtn" data-act="refresh" aria-label="Refresh"><svg class="ic"><use href="#i-refresh"/></svg></button>
-      <button class="hbtn" data-act="search" aria-label="Search"><svg class="ic"><use href="#i-search"/></svg></button></div></header>
+      ${S.tab === 'lists' ? '<button class="hbtn" data-act="search" aria-label="Search"><svg class="ic"><use href="#i-search"/></svg></button>' : ''}</div></header>
     ${LIVE ? '' : '<div class="demo">Demo mode — data stays on this phone until the cloud is connected.</div>'}
-    ${flat ? '' : upHTML()}
-    ${S.searching ? `<input class="t" id="search" placeholder="Search products, shops, colours" value="${esc(S.q)}">` : ''}
-    <div class="chips">${[['all', 'All'], ['buy', 'Still to buy · ' + nBuy], ['mums', "At Mum's"], ['home', 'Our home']].map(([k, l]) => `<button class="chip sm${S.flt === k ? ' on' : ''}" data-act="flt" data-id="${k}">${l}</button>`).join('')}</div>
-    ${flat ? '' : `<div class="chips">${S.cats.map(c => `<button class="chip${c.id === S.cat ? ' on' : ''}" data-act="cat" data-id="${c.id}">${esc(c.name)}</button>`).join('')}<button class="chip" data-act="addCat">+ New list</button></div>`}
-    ${list.length ? list.map((p, i) => cardHTML(p, i, list.length)).join('') : `<div class="empty">${flat ? 'Nothing here' : 'Nothing here yet.<br>Tap “Add a price” to start your list.'}</div>`}
-    ${flat ? '' : `<button class="addrow" data-act="newProduct" style="padding:4px 0">+ Add another item to this list</button>`}
-    ${!flat && needImport() ? `<button class="addrow" data-act="importPriya" style="padding:4px 0">Import Priya's list (one time)</button>` : ''}`;
+    <div class="tabs">${[['home', 'Home'], ['lists', 'Lists'], ['money', 'Money']].map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-act="tab" data-id="${k}">${l}</button>`).join('')}</div>
+    ${S.tab === 'home' ? homeHTML() : S.tab === 'money' ? moneyHTML() : listsHTML(q, flat, list, nBuy)}`;
   const si = $('#search'); if (si) { si.oninput = () => { S.q = si.value; const pos = si.selectionStart; render(); const n = $('#search'); n.focus(); n.setSelectionRange(pos, pos); }; }
   loadThumbs();
   if (!S.me) askMe();
@@ -371,7 +424,7 @@ function priceSheet({price = null, productId = null, file = null} = {}) {
     <input class="t" id="fnewprod" placeholder="New product name, e.g. Nuna Demi Next" style="margin-top:6px" hidden>
     <div class="err" id="eprod"></div>
     <div class="two"><div><label class="f">Price (S$)</label><input class="t" id="fprice" inputmode="decimal" value="${esc(x.price)}" placeholder="539"></div>
-      <div><label class="f">Colour / variant</label><input class="t" id="fcol" value="${esc(x.colour)}" placeholder="Caviar"></div></div>
+      <div><label class="f">Option / colour</label><input class="t" id="fcol" value="${esc(x.colour)}" placeholder="Avent, or Caviar"></div></div>
     <div class="err" id="eprice"></div>
     <label class="f">Shop</label><input class="t" id="fshop" list="shops" value="${esc(x.shop)}" placeholder="Baby Kingdom"><datalist id="shops">${shops.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
     <label class="f">Found by</label><div class="seg" id="fby">${CONFIG.PEOPLE.map(n => `<button type="button" data-n="${esc(n)}" class="${n === st.by ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>
@@ -433,6 +486,7 @@ function productSheet(p) {
     <label class="f">Category</label><select class="t" id="pc">${S.cats.map(c => `<option value="${c.id}"${c.id === p.category_id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
     <div class="two"><div><label class="f">Need by</label><input class="t" id="pneed" type="date" value="${esc(p.need_by || '')}"></div>
       <div><label class="f">Status</label><select class="t" id="pstat">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${(p.status || 'researching') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div></div>
+    <div class="two"><div><label class="f">Priority</label><select class="t" id="pprio"><option value="must"${p.priority !== 'nice' ? ' selected' : ''}>Must have</option><option value="nice"${p.priority === 'nice' ? ' selected' : ''}>Nice to have</option></select></div><div></div></div>
     <div class="two"><div><label class="f">Where</label><select class="t" id="pplace"><option value="">Anywhere / travels</option>${Object.entries(PLACE).map(([k, v]) => `<option value="${k}"${p.place === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
       <div><label class="f">From</label><input class="t" id="psrc" value="${esc(p.source || '')}" placeholder="Priya"></div></div>
     <label class="f">Notes</label><input class="t" id="pno" value="${esc(p.notes)}" placeholder="Fits in car boot, 6.5kg">
@@ -469,7 +523,7 @@ function productSheet(p) {
         else if (newFile) { img = await store.uploadShot(await shrink(newFile, 500, .78)); await store.removeShot(p.image_path); }
         else if (removed) { await store.removeShot(p.image_path); img = null; }
         const plc = root.querySelector('#pplace').value || null, src = root.querySelector('#psrc').value.trim() || null, extra = {};
-        if (plc || 'place' in p) extra.place = plc; if (src || 'source' in p) extra.source = src;
+        const pri = root.querySelector('#pprio').value; if (pri === 'nice' || 'priority' in p) extra.priority = pri; if (plc || 'place' in p) extra.place = plc; if (src || 'source' in p) extra.source = src;
         await store.upsert('products', {...extra, id: p.id, category_id: root.querySelector('#pc').value, name, notes: root.querySelector('#pno').value.trim(), need_by: root.querySelector('#pneed').value || null, status: root.querySelector('#pstat').value, image_path: img, link: root.querySelector('#pweb').value.trim() || null, sort: p.sort ?? null});
         closeSheet(); refresh();
       } catch (er) { e.target.disabled = false; e.target.textContent = 'Save'; root.querySelector('#pe').textContent = 'Could not save: ' + (er.message || er); }
@@ -582,14 +636,26 @@ document.addEventListener('click', async e => {
     case 'cat': if (S.cat === id) catSheet(S.cats.find(c => c.id === id)); else { S.cat = id; ls.set('cc_cat', id); render(); } break;
     case 'addCat': catSheet(); break;
     case 'search': S.searching = !S.searching; if (!S.searching) S.q = ''; render(); if (S.searching) $('#search').focus(); break;
+    case 'tab': S.tab = id; ls.set('cc_tab', id); S.q = ''; S.searching = false; render(); window.scrollTo(0, 0); break;
+    case 'openCat': S.cat = id; ls.set('cc_cat', id); S.tab = 'lists'; ls.set('cc_tab', 'lists'); S.flt = 'all'; render(); window.scrollTo(0, 0); break;
+    case 'haveToggle': S.haveOpen.has(id) ? S.haveOpen.delete(id) : S.haveOpen.add(id); render(); break;
+    case 'heart': { e.stopPropagation(); const x = S.prices.find(r => r.id === id), who = el.dataset.who, hs = heartSet(x); hs.has(who) ? hs.delete(who) : hs.add(who);
+      x.hearts = [...hs].join(',') || null; render();
+      try { await store.upsert('prices', {id: x.id, product_id: x.product_id, shop: x.shop || '', price: x.price, hearts: x.hearts}); } catch (er) { toast('Could not save. Ask Claude to add the hearts column.'); refresh(); } break; }
+    case 'addCost': costSheet(); break;
+    case 'editCost': costSheet({c: S.costs.find(c => c.id === id)}); break;
+    case 'exportCosts': { const rows = [['Date', 'What', 'Amount', 'Type', 'Paid by', 'Notes'], ...S.costs.map(c => [c.spent_on, c.what, c.amount, KINDS[c.kind] || 'Other', c.paid_by || '', c.notes || ''])];
+      const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n'); const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'})); a.download = 'chirp-chirp-costs.csv'; a.click(); break; }
     case 'flt': S.flt = id; render(); break;
     case 'importPriya': importPriya(); break;
     case 'refresh': await refresh(); toast('Up to date'); break;
     case 'moveUp': moveProduct(id, -1); break;
     case 'moveDown': moveProduct(id, 1); break;
     case 'cycleStatus': { const p = S.products.find(x => x.id === id); const order = Object.keys(STATUS); p.status = order[(order.indexOf(p.status || 'researching') + 1) % order.length]; render();
-      try { await store.upsert('products', {id: p.id, category_id: p.category_id, name: p.name, status: p.status}); } catch (er) { toast('Could not save status'); refresh(); } break; }
-    case 'goto': { const p = S.products.find(x => x.id === id); S.cat = p.category_id; ls.set('cc_cat', S.cat); render(); document.getElementById('c-' + id)?.scrollIntoView({behavior: 'smooth', block: 'start'}); break; }
+      try { await store.upsert('products', {id: p.id, category_id: p.category_id, name: p.name, status: p.status}); } catch (er) { toast('Could not save status'); refresh(); }
+      if (p.status === 'bought' && !p.source && !S.noCosts) costSheet({pre: {what: p.name, amount: plan(p).best?.price ?? '', product_id: p.id}}); break; }
+    case 'goto': { const p = S.products.find(x => x.id === id); S.cat = p.category_id; ls.set('cc_cat', S.cat); S.tab = 'lists'; S.flt = 'all'; S.q = ''; render(); document.getElementById('c-' + id)?.scrollIntoView({behavior: 'smooth', block: 'start'}); break; }
     case 'toggle': S.open.has(id) ? S.open.delete(id) : S.open.add(id); render(); break;
     case 'add': sheet('Add a price', `<div class="choice"><button class="pri" id="c1"><svg class="ic"><use href="#i-cam"/></svg> From a screenshot</button><button id="c2"><svg class="ic"><use href="#i-pen"/></svg> Type it in</button></div><p class="status">A screenshot fills in the price and shop for you.</p>`, r => {
       r.querySelector('#c1').onclick = () => { closeSheet(); pickFile(f => priceSheet({file: f})); };
@@ -612,113 +678,108 @@ document.addEventListener('click', async e => {
   }
 });
 
+function costSheet(o) {
+  o = o || {}; const isNew = !o.c, c = o.c || {id: uid(), spent_on: todayISO(), what: '', amount: '', paid_by: S.me || '', kind: 'gear', notes: '', ...(o.pre || {})};
+  sheet(isNew ? (o.pre ? 'Price paid?' : 'Add a cost') : 'Edit cost', `
+    <label class="f">What</label><input class="t" id="cw" value="${esc(c.what)}" placeholder="Nuna PRUU car seat"><div class="err" id="ce"></div>
+    <div class="two"><div><label class="f">Amount ($)</label><input class="t" id="ca" type="number" inputmode="decimal" step="0.01" value="${esc(c.amount)}"></div>
+      <div><label class="f">Date</label><input class="t" id="cd" type="date" value="${esc(c.spent_on)}"></div></div>
+    <div class="two"><div><label class="f">Type</label><select class="t" id="ck">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}"${c.kind === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div><label class="f">Paid by</label><select class="t" id="cp"><option value="">—</option>${PEOPLE.map(n => `<option${c.paid_by === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div></div>
+    <label class="f">Note</label><input class="t" id="cn" value="${esc(c.notes || '')}" placeholder="Optional">
+    <div class="actions">${isNew ? (o.pre ? '<button id="cx">Skip</button>' : '') : '<button class="danger" id="cdel">Delete</button>'}<button class="pri" id="cs">Save</button></div>`, root => {
+    const x = root.querySelector('#cx'); if (x) x.onclick = closeSheet;
+    root.querySelector('#cs').onclick = async e => {
+      const what = root.querySelector('#cw').value.trim(), amt = parseFloat(root.querySelector('#ca').value);
+      if (!what || isNaN(amt)) { root.querySelector('#ce').textContent = 'Enter what it was and the amount'; return; }
+      e.target.disabled = true;
+      try { await store.upsert('costs', {id: c.id, spent_on: root.querySelector('#cd').value || todayISO(), what, amount: amt, paid_by: root.querySelector('#cp').value || null, kind: root.querySelector('#ck').value, product_id: c.product_id || null, notes: root.querySelector('#cn').value.trim() || null}); closeSheet(); refresh(); }
+      catch (er) { e.target.disabled = false; root.querySelector('#ce').textContent = 'Could not save: ' + (er.message || er); }
+    };
+    const d = root.querySelector('#cdel'); if (d) d.onclick = async () => {
+      if (!d.dataset.sure) { d.dataset.sure = 1; d.textContent = 'Delete this cost?'; return; }
+      try { await store.remove('costs', c.id); closeSheet(); refresh(); } catch (er) { root.querySelector('#ce').textContent = 'Could not delete'; }
+    };
+  });
+}
 /* ---------- Priya's list import (one time) ---------- */
-// [category, name, status, place, source, note, link]
-const M = 'mums', H = 'home', P = 'Priya', MH = "Mum's house";
+// [category, name, status, place, source, note, link, priority]
+const M = 'mums', H = 'home', P = 'Priya', MH = "Mum's house", MUST = 'must', NICE = 'nice';
 const PRIYA_ITEMS = [
-  // Cots
-  ['Cots', "Cot (Mum's house)", 'bought', M, MH, 'Includes bumper, mattress and sheets'],
-  ['Cots', 'Cot set (our home)', 'researching', H, null, 'Cot + mattress + bumper + 3-4 sheets. Priya: roller cot, ~10 height levels, one removable side, avoid white, grows with baby. Check height vs mattress. Option 2: Happy Cot 7-in-1 (see in person).', 'https://www.homeandbaby.com.sg/products/housbay-natural-beech-wood-multifunctional-4-in-1-baby-cot-online-exclusive-preorder-eta-3-4-weeks'],
-  ['Cots', 'Cot toy', 'bought', M, P, ''],
-  // Sleep
-  ['Sleep', "Baby camera (Mum's house)", 'bought', M, MH, ''],
-  ['Sleep', 'Baby camera (our home)', 'researching', H, null, 'Priya: Tapo TC70 / TC72, no fancy ones. Wifi + phone app.'],
-  ['Sleep', 'SD card for camera (our home)', 'researching', H, null, 'Harvey Norman / Challenger / online'],
-  ['Sleep', 'White noise machine', 'researching', null, null, 'Optional. Night light + calming music.'],
-  ['Sleep', 'Cot holder / hanging organiser', 'researching', null, null, 'Keeps diapers and creams next to the cot. Priya says important.'],
-  ['Sleep', 'Swaddles', 'bought', null, 'Already have', "Don't buy, you have lots (Priya suggests 5-6)"],
-  ['Sleep', 'Blanket, pillow, soft toys', 'skipped', null, null, "Don't buy yet. Flat head and SIDS risk."],
-  // Strollers
-  ['Strollers', 'Travel stroller (Priya)', 'bought', null, P, 'Available now. Own stroller below is still being priced.'],
-  ['Strollers', 'Stroller drool pads and padding', 'bought', M, P, ''],
-  ['Strollers', 'Stroller bag / organiser', 'researching', null, null, 'Clips on, can replace the big diaper bag.'],
-  ['Strollers', 'Stroller fan', 'researching', null, null, 'Priya got two as backup in case one is uncharged.'],
-  // Out & about
-  ['Out & about', 'Baby carrier (Kokadi)', 'bought', null, P, "Priya's Kokadi. She also likes Tula and Ergobaby."],
-  ['Out & about', 'Diaper bag', 'researching', null, null, 'Waterproof. Skip Hop is good enough, Lululemon pricey.'],
-  ['Out & about', 'Waterproof diaper pouches (big + small)', 'researching', null, null, ''],
-  ['Out & about', 'Portable changing mat bag', 'researching', null, null, ''],
-  ['Out & about', '500ml insulated bottle (Tiger)', 'researching', null, null, 'Must stay warm 6+ hours. Lives in the diaper bag.'],
-  ['Out & about', 'Hand sanitiser (adults only)', 'bought', M, P, ''],
-  // Bottles
-  ['Bottles', 'Baby bottles (Pigeon PPSU)', 'researching', null, null, 'Priya: 4 x 120ml + 2 x 210ml. UV bottles not needed. Change teats every 6-12 months.'],
-  ['Bottles', "Steriliser + dryer (Mum's house)", 'bought', M, MH, ''],
-  ['Bottles', 'Steriliser + dryer (our home)', 'researching', H, null, 'Priya: Philips Avent SCF293 or Isa Uchi 4-in-1. No UV type. Fit 6+ bottles and pump parts.', 'https://www.philips.com.sg/c-p/SCF293_01/avent-sterilizer'],
-  ['Bottles', 'Bottle sponge brush (Pigeon)', 'researching', null, null, 'One large, one small'],
-  ['Bottles', 'Dishwashing liquid (Clover Soft)', 'researching', null, null, 'For bottles and pump parts'],
-  ['Bottles', 'Bottle washer (Momcozy)', 'researching', null, null, 'Optional. Popular, good reviews.'],
-  // Feeding
-  ['Feeding', 'Breast pads (Pigeon)', 'bought', M, P, ''],
-  ['Feeding', 'Baby food processor', 'bought', M, P, 'Needed from solids (~6 months)'],
-  ['Feeding', 'Tiger flask (warm water)', 'researching', null, null, 'For milk, wiping baby down'],
-  ['Feeding', 'Kettle / bottle warmer', 'researching', null, null, 'Optional. Can double as a kettle.'],
-  ['Feeding', 'Milk machine', 'researching', null, null, 'Optional, but Priya calls it a lifesaver.'],
-  ['Feeding', 'Infant formula, 1 tin (NAN OptiPro)', 'researching', null, null, 'Buy 1 tin on leaving hospital. Priya avoids NAN Supreme Pro (recall). Ask Nestle for samples.'],
-  // Diapering
-  ['Diapering', "Changing station (Mum's house)", 'bought', M, P, ''],
-  ['Diapering', 'Changing station / mat (our home)', 'researching', H, null, 'Priya: heavy but worth it. Some cots include one.'],
-  ['Diapering', "Diaper bin (Mum's house)", 'researching', M, null, 'Umee odourless pail. Second-hand is fine.', 'https://motherswork.com.sg/products/umee-odorless-diaper-pail'],
-  ['Diapering', 'Diaper bin (our home)', 'researching', H, null, 'Umee odourless pail. Second-hand is fine.', 'https://motherswork.com.sg/products/umee-odorless-diaper-pail'],
-  ['Diapering', 'Diaper bin bags', 'researching', null, null, 'Do not bin diapers loose'],
-  ['Diapering', 'Poo bags', 'researching', null, null, 'Dog poo bags work well'],
-  ['Diapering', 'Caddy organiser x2', 'researching', null, null, 'Priya: get 2, one per place'],
-  ['Diapering', 'Blue changing sheets / pee pads', 'researching', null, null, 'Hospital type. Very important to prevent leaks.'],
-  ['Diapering', 'Diapers', 'researching', null, null, "Don't bulk buy, sizes change fast. Priya likes Huggies, Merries, Apple Crumby, Mamy Poko."],
-  ['Diapering', 'Baby wipes', 'researching', null, null, 'Avoid thin ones. Bic, Cubble, Jeju, Oldham are fine.'],
-  ['Diapering', 'Baby bottom balm (Thomson)', 'researching', null, null, 'Very moisturising. SG only.', 'https://thomsonbaby.com/shop/mom-baby/for-baby/baby-care/-new-upsized-essential-by-thomson-medical-x-baa-baa-sheepz-baby-bottom-balm-250ml'],
-  ['Diapering', 'Diaper rash cream (Mustela)', 'researching', null, null, 'Vitamin Barrier Cream. Thicker, a barrier cream.'],
-  ['Diapering', 'Dry tissue (bamboo)', 'researching', null, null, ''],
-  ['Diapering', 'Baby storage cabinet (IKEA)', 'researching', null, null, 'For baby clothes. Any cabinet works.'],
-  // Bathing
-  ['Bathing', "Bath tub (Mum's house)", 'bought', M, P, ''],
-  ['Bathing', 'Bath tub (our home)', 'researching', H, null, 'Priya: from month 3 a chair + shower head works, so a good bath stool is worth it.'],
-  ['Bathing', 'Baby towels x3 (bamboo)', 'researching', null, null, 'Mix of hooded and non-hooded'],
-  ['Bathing', 'Baby wash and shampoo (BzuBzu)', 'researching', null, null, 'Priya switched to QV Bath Oil (paediatrician advised) for sensitive skin'],
-  ['Bathing', 'Baby daily lotion', 'researching', null, null, 'Cetaphil Baby (calendula) or Mustela'],
-  ['Bathing', 'Baby nail scissors (Pigeon)', 'researching', null, null, 'Safety scissors over electric trimmer'],
-  ['Bathing', 'Baby comb and brush (Pigeon)', 'researching', null, null, ''],
-  ['Bathing', 'Baby laundry detergent', 'researching', null, null, 'Fragrance-free, no softener. Pigeon capsules or BzuBzu.'],
-  ['Bathing', 'Oral cleaning wipes', 'researching', null, null, 'Wipe the tongue after milk. Suzuran.'],
-  ['Bathing', 'Cotton balls', 'researching', null, null, 'For the belly button'],
-  ['Bathing', 'Collapsible buckets', 'researching', null, null, 'Different sizes, for wipe-downs'],
-  ['Bathing', 'Bath toy', 'researching', null, null, 'Optional'],
-  ['Bathing', 'Baby sunscreen', 'skipped', null, null, 'Not before 6 months'],
-  // Clothes
-  ['Clothes', 'Clothes (from Priya)', 'bought', M, P, 'Some clothes. Wash all 2+ weeks before EDD (27 Feb), separately.'],
-  ['Clothes', 'More clothes: mittens, socks, long sleeves, bamboo suits', 'researching', null, null, 'Fill the gaps after Priya\'s batch'],
-  ['Clothes', 'Bibs', 'bought', null, 'Already have', "Don't buy, you have lots (Priya suggests 10+)"],
-  ['Clothes', 'Muslin cloths x10', 'researching', null, null, 'For wiping and burping, outlast bibs'],
-  ['Clothes', 'Small laundry basket', 'researching', null, null, 'Dedicated one for baby'],
-  // Play
-  ['Play', "Baby mat (Mum's house)", 'bought', M, MH, ''],
-  ['Play', 'Playmat (our home)', 'researching', H, null, 'Priya: Parklon LaPure, Medium 2.1 x 1.4m is enough. Check Shopee sales.', 'https://pupsik.sg/products/parklon-lapure-playmat-around-town-m12'],
-  ['Play', 'Play gym', 'bought', M, P, ''],
-  ['Play', 'BabyBjorn bouncer', 'bought', M, P, ''],
-  ['Play', 'Rattle', 'researching', null, null, ''],
-  ['Play', 'Books and flash cards', 'researching', null, null, 'Optional. Cloth books, high-contrast flash cards.'],
-  // Health & safety
-  ['Health & safety', 'Corner guards / baby proofing', 'researching', null, null, ''],
-  ['Health & safety', 'Mosquito repellent (MyLO)', 'researching', null, null, 'Spray or patches. Can spray on stroller.'],
-  ['Health & safety', 'Probiotic drops (BioGaia)', 'researching', null, null, 'Priya says many use this, plus vitamin K supplementation. Ask the paediatrician.'],
-  ['Health & safety', 'Relief balm', 'researching', null, null, 'Buy when needed'],
-  ['Health & safety', 'Toy / mat / stroller cleaner spray', 'researching', null, null, 'Baby-safe, alcohol-free'],
-  ['Health & safety', 'Label printer (Niimbot)', 'researching', null, null, 'Optional. Buy rolls separately.'],
-  // Mum & hospital
-  ['Mum & hospital', "Breast pump (Priya's)", 'bought', null, P, "Praba uses the one Priya has. Priya's tip: hospital-grade suction, hands-free."],
-  ['Mum & hospital', 'Breast milk storage bags', 'researching', null, null, 'Lansinoh'],
-  ['Mum & hospital', 'Breast milk cooler bag', 'researching', null, null, ''],
-  ['Mum & hospital', 'Haakaa silicone pump', 'researching', null, null, 'For hand expressing'],
-  ['Mum & hospital', 'Nursing cover x2', 'researching', null, null, 'Soft material, can double as a blanket'],
-  ['Mum & hospital', 'Lecithin', 'researching', null, null, 'Priya: very important, helps unclog ducts'],
-  ['Mum & hospital', 'Lactation cookies / drinks', 'researching', null, null, 'Optional'],
-  ['Mum & hospital', 'Postpartum belly wrap', 'researching', null, null, ''],
-  ['Mum & hospital', 'Postpartum shapewear', 'researching', null, null, ''],
-  ['Mum & hospital', 'Compression socks', 'researching', null, null, 'Buy at the hospital']
+  ['Cots', "Cot (Mum's house)", 'bought', M, MH, 'Includes bumper, mattress and sheets', null, MUST],
+  ['Cots', 'Cot set (our home)', 'researching', H, null, 'Cot + mattress + bumper + 3-4 sheets. Priya: roller cot, ~10 height levels, one removable side, avoid white, grows with baby. Check height vs mattress. Add each model as an option on a price row (Housbay, Happy Cot 7-in-1).', 'https://www.homeandbaby.com.sg/products/housbay-natural-beech-wood-multifunctional-4-in-1-baby-cot-online-exclusive-preorder-eta-3-4-weeks', MUST],
+  ['Cots', 'Cot toy', 'bought', M, P, '', null, NICE],
+  ['Sleep', "Baby camera (Mum's house)", 'bought', M, MH, '', null, MUST],
+  ['Sleep', 'Baby camera + SD card (our home)', 'researching', H, null, 'Priya: Tapo TC70 / TC72, no fancy ones. Wifi + phone app. SD card from Harvey Norman / Challenger / online.', null, MUST],
+  ['Sleep', 'White noise machine', 'researching', null, null, 'Optional. Night light + calming music.', null, NICE],
+  ['Sleep', 'Cot holder / hanging organiser', 'researching', null, null, 'Keeps diapers and creams next to the cot. Priya says important.', null, NICE],
+  ['Sleep', 'Swaddles', 'bought', null, 'Already have', "Don't buy, you have lots (Priya suggests 5-6)", null, MUST],
+  ['Sleep', 'Blanket, pillow, soft toys', 'skipped', null, null, "Don't buy yet. Flat head and SIDS risk.", null, NICE],
+  ['Strollers', 'Travel stroller (Priya)', 'bought', null, P, 'Available now. Own stroller below is still being priced.', null, MUST],
+  ['Strollers', 'Stroller drool pads and padding', 'bought', M, P, '', null, NICE],
+  ['Strollers', 'Stroller bag / organiser', 'researching', null, null, 'Clips on, can replace the big diaper bag.', null, NICE],
+  ['Strollers', 'Stroller fan', 'researching', null, null, 'Priya got two as backup in case one is uncharged.', null, NICE],
+  ['Out & about', 'Baby carrier (Kokadi)', 'bought', null, P, "Priya's Kokadi. She also likes Tula and Ergobaby.", null, MUST],
+  ['Out & about', 'Diaper bag', 'researching', null, null, 'Waterproof. Skip Hop is good enough, Lululemon pricey.', null, MUST],
+  ['Out & about', 'Diaper bag extras (pouches, changing mat, 500ml insulated bottle)', 'researching', null, null, 'Big + small waterproof pouches. Bottle must stay warm 6+ hours (Tiger).', null, MUST],
+  ['Out & about', 'Hand sanitiser (adults only)', 'bought', M, P, '', null, NICE],
+  ['Bottles', 'Baby bottles (Pigeon PPSU)', 'researching', null, null, 'Priya: 4 x 120ml + 2 x 210ml. UV bottles not needed. Change teats every 6-12 months.', null, MUST],
+  ['Bottles', "Steriliser + dryer (Mum's house)", 'bought', M, MH, '', null, MUST],
+  ['Bottles', 'Steriliser + dryer (our home)', 'researching', H, null, 'Priya: Philips Avent SCF293 or Isa Uchi 4-in-1. No UV type. Fit 6+ bottles and pump parts. Add each as an option on a price row.', 'https://www.philips.com.sg/c-p/SCF293_01/avent-sterilizer', MUST],
+  ['Bottles', 'Bottle cleaning (brush, Clover Soft liquid)', 'researching', null, null, 'One large and one small sponge brush (Pigeon). Baby-safe dishwashing liquid.', null, MUST],
+  ['Bottles', 'Bottle washer (Momcozy)', 'researching', null, null, 'Optional. Popular, good reviews.', null, NICE],
+  ['Feeding', 'Breast pads (Pigeon)', 'bought', M, P, '', null, MUST],
+  ['Feeding', 'Baby food processor', 'bought', M, P, 'Needed from solids (~6 months)', null, NICE],
+  ['Feeding', 'Tiger flask (warm water)', 'researching', null, null, 'For milk and wiping baby down', null, MUST],
+  ['Feeding', 'Kettle / bottle warmer', 'researching', null, null, 'Optional. Can double as a kettle.', null, NICE],
+  ['Feeding', 'Milk machine', 'researching', null, null, 'Optional, but Priya calls it a lifesaver.', null, NICE],
+  ['Feeding', 'Infant formula, 1 tin (NAN OptiPro)', 'researching', null, null, 'Buy 1 tin on leaving hospital. Priya avoids NAN Supreme Pro (recall). Ask Nestle for samples.', null, MUST],
+  ['Diapering', "Changing station (Mum's house)", 'bought', M, P, '', null, MUST],
+  ['Diapering', 'Changing station / mat (our home)', 'researching', H, null, 'Priya: heavy but worth it. Some cots include one.', null, MUST],
+  ['Diapering', "Diaper bin (Mum's house)", 'researching', M, null, 'Umee odourless pail. Second-hand is fine.', 'https://motherswork.com.sg/products/umee-odorless-diaper-pail', MUST],
+  ['Diapering', 'Diaper bin (our home)', 'researching', H, null, 'Umee odourless pail. Second-hand is fine.', 'https://motherswork.com.sg/products/umee-odorless-diaper-pail', MUST],
+  ['Diapering', 'Diaper small stuff (bin bags, poo bags, pee pads, tissue)', 'researching', null, null, 'Bin bags (never bin loose), dog poo bags, blue pee pads (very important), bamboo tissue.', null, MUST],
+  ['Diapering', 'Caddy organiser x2', 'researching', null, null, 'Priya: get 2, one per place', null, MUST],
+  ['Diapering', 'Diapers', 'researching', null, null, "Don't bulk buy, sizes change fast. Priya likes Huggies, Merries, Apple Crumby, Mamy Poko.", null, MUST],
+  ['Diapering', 'Baby wipes', 'researching', null, null, 'Avoid thin ones. Bic, Cubble, Jeju, Oldham are fine.', null, MUST],
+  ['Diapering', 'Bottom balm (Thomson) + rash cream (Mustela)', 'researching', null, null, 'Thomson balm is very moisturising, SG only. Mustela Vitamin Barrier cream is thicker.', 'https://thomsonbaby.com/shop/mom-baby/for-baby/baby-care/-new-upsized-essential-by-thomson-medical-x-baa-baa-sheepz-baby-bottom-balm-250ml', MUST],
+  ['Diapering', 'Baby storage cabinet (IKEA)', 'researching', null, null, 'For baby clothes. Any cabinet works.', null, NICE],
+  ['Bathing', "Bath tub (Mum's house)", 'bought', M, P, '', null, MUST],
+  ['Bathing', 'Bath tub (our home)', 'researching', H, null, 'Priya: from month 3 a chair + shower head works, so a good bath stool is worth it.', null, MUST],
+  ['Bathing', 'Baby towels x3 (bamboo)', 'researching', null, null, 'Mix of hooded and non-hooded', null, MUST],
+  ['Bathing', 'Baby wash, shampoo and lotion', 'researching', null, null, 'BzuBzu head-to-toe, or QV Bath Oil for sensitive skin. Lotion: Cetaphil Baby or Mustela.', null, MUST],
+  ['Bathing', 'Grooming (nail scissors, comb and brush)', 'researching', null, null, 'Pigeon safety nail scissors over electric trimmer. Soft-bristle brush.', null, MUST],
+  ['Bathing', 'Baby laundry detergent', 'researching', null, null, 'Fragrance-free, no softener. Pigeon capsules or BzuBzu.', null, MUST],
+  ['Bathing', 'Bath small stuff (cotton balls, oral wipes, buckets)', 'researching', null, null, 'Cotton balls for the belly button, oral wipes for the tongue after milk, collapsible buckets for wipe-downs.', null, MUST],
+  ['Bathing', 'Baby sunscreen', 'skipped', null, null, 'Not before 6 months', null, NICE],
+  ['Clothes', 'Clothes (from Priya)', 'bought', M, P, 'Some clothes. Wash all 2+ weeks before EDD, separately.', null, MUST],
+  ['Clothes', 'More clothes: mittens, socks, long sleeves, bamboo suits', 'researching', null, null, "Fill the gaps after Priya's batch", null, MUST],
+  ['Clothes', 'Bibs', 'bought', null, 'Already have', "Don't buy, you have lots (Priya suggests 10+)", null, MUST],
+  ['Clothes', 'Muslin cloths x10', 'researching', null, null, 'For wiping and burping, outlast bibs', null, MUST],
+  ['Clothes', 'Small laundry basket', 'researching', null, null, 'Dedicated one for baby', null, NICE],
+  ['Play', "Baby mat (Mum's house)", 'bought', M, MH, '', null, NICE],
+  ['Play', 'Playmat (our home)', 'researching', H, null, 'Priya: Parklon LaPure, Medium 2.1 x 1.4m is enough. Check Shopee sales.', 'https://pupsik.sg/products/parklon-lapure-playmat-around-town-m12', NICE],
+  ['Play', 'Play gym', 'bought', M, P, '', null, NICE],
+  ['Play', 'BabyBjorn bouncer', 'bought', M, P, '', null, NICE],
+  ['Play', 'Toys and books (rattle, cloth books, flash cards)', 'researching', null, null, 'Optional', null, NICE],
+  ['Health & safety', 'Corner guards / baby proofing', 'researching', null, null, 'Later, before crawling', null, NICE],
+  ['Health & safety', 'Mosquito repellent (MyLO)', 'researching', null, null, 'Spray or patches. Can spray on stroller.', null, NICE],
+  ['Health & safety', 'Probiotic drops (BioGaia)', 'researching', null, null, 'Priya says many use this, plus vitamin K supplementation. Ask the paediatrician.', null, NICE],
+  ['Health & safety', 'Relief balm and toy / mat cleaner', 'researching', null, null, 'Buy balm when needed. Baby-safe, alcohol-free cleaner.', null, NICE],
+  ['Health & safety', 'Label printer (Niimbot)', 'researching', null, null, 'Optional. Buy rolls separately.', null, NICE],
+  ['Mum & hospital', "Breast pump (Priya's)", 'bought', null, P, "Praba uses the one Priya has. Priya's tip: hospital-grade suction, hands-free.", null, MUST],
+  ['Mum & hospital', 'Milk storage (bags, cooler bag)', 'researching', null, null, 'Lansinoh bags, insulated cooler bag', null, MUST],
+  ['Mum & hospital', 'Haakaa silicone pump', 'researching', null, null, 'For hand expressing', null, NICE],
+  ['Mum & hospital', 'Nursing cover x2', 'researching', null, null, 'Soft material, can double as a blanket', null, NICE],
+  ['Mum & hospital', 'Lecithin', 'researching', null, null, 'Priya: very important, helps unclog ducts', null, MUST],
+  ['Mum & hospital', 'Lactation cookies / drinks', 'researching', null, null, 'Optional', null, NICE],
+  ['Mum & hospital', 'Postpartum wear (belly wrap, shapewear)', 'researching', null, null, 'To compress the stomach', null, NICE],
+  ['Mum & hospital', 'Compression socks', 'researching', null, null, 'Buy at the hospital', null, MUST]
 ];
-const MIGRATE_SQL = 'alter table public.products add column if not exists place text, add column if not exists source text;';
-const needImport = () => !S.products.some(p => p.name === 'Cot set (our home)');
+const MIGRATE_SQL = 'alter table public.products add column if not exists place text, add column if not exists source text, add column if not exists priority text;';
+const needImport = () => !S.products.some(p => p.name === 'Cot set (our home)') && S.products.every(p => p.name !== 'Priya import done');
 async function importPriya() {
-  if (LIVE && S.products.length && !('place' in S.products[0])) {
+  if (LIVE && S.products.length && !('priority' in S.products[0])) {
     sheet('One quick step first', `<p class="status">Run this once in Supabase (SQL editor), then tap Import again:</p><textarea class="t" rows="4" readonly onclick="this.select()">${esc(MIGRATE_SQL)}</textarea><div class="actions"><button class="pri" data-act="close">Done</button></div>`); return;
   }
   const have = new Set(S.products.map(p => p.name.toLowerCase()));
@@ -727,10 +788,10 @@ async function importPriya() {
   for (const it of PRIYA_ITEMS) if (!find(it[0])) { const c = {id: uid(), name: it[0], sort: nextCat++}; cats.push(c); catRows.push(c); }
   const sorts = {}; S.products.forEach(p => { sorts[p.category_id] = Math.max(sorts[p.category_id] || 0, p.sort || 0); });
   const rows = [];
-  for (const [cat, name, status, place, source, notes, link] of PRIYA_ITEMS) {
+  for (const [cat, name, status, place, source, notes, link, priority] of PRIYA_ITEMS) {
     if (have.has(name.toLowerCase())) continue;
     const cid = find(cat).id; sorts[cid] = (sorts[cid] || 0) + 1;
-    rows.push({id: uid(), category_id: cid, name, notes: notes || '', status, place, source, link: link || null, sort: sorts[cid]});
+    rows.push({id: uid(), category_id: cid, name, notes: notes || '', status, place, source, priority, link: link || null, sort: sorts[cid]});
   }
   try {
     if (catRows.length) await store.upsertMany('categories', catRows);
