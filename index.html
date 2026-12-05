@@ -217,8 +217,17 @@ const store = {
 /* ---------- State ---------- */
 const S = {tab: ls.get('cc_tab', 'home'), haveOpen: new Set(), costs: [], noCosts: false, flt: 'all', open: new Set(), cats: [], products: [], prices: [], cat: ls.get('cc_cat', null), q: '', searching: false, me: ls.get('cc_me', '')};
 
+const normName = n => String(n || '').replace(/\(our home\)/i, '(210B)').replace(/\(Mum.s house\)/i, '(Hume)').trim().toLowerCase();
+function dedupeProducts(ps, prices) {
+  const priced = new Set(prices.map(x => x.product_id)), seen = new Map(), out = [];
+  [...ps].sort((a, b) => (priced.has(b.id) - priced.has(a.id)) || (/\((our home|Mum.s house)\)/i.test(a.name) - /\((our home|Mum.s house)\)/i.test(b.name))).forEach(p => {
+    const k = normName(p.name) + '|' + p.category_id;
+    if (seen.has(k) && !priced.has(p.id)) return; seen.set(k, 1); out.push(p);
+  });
+  return out;
+}
 async function refresh() {
-  try { const d = await store.load(); S.cats = [...d.categories].sort((a, b) => (a.sort || 0) - (b.sort || 0)); S.products = d.products; S.prices = d.prices; S.noCosts = d.costs === null; S.costs = d.costs || []; }
+  try { const d = await store.load(); S.cats = [...d.categories].sort((a, b) => (a.sort || 0) - (b.sort || 0)); S.prices = d.prices; S.products = dedupeProducts(d.products, d.prices); S.noCosts = d.costs === null; S.costs = d.costs || []; }
   catch (e) { toast('Could not load: ' + (e.message || e)); }
   if (!S.cats.find(c => c.id === S.cat)) S.cat = S.cats[0]?.id || null;
   render();
@@ -343,6 +352,19 @@ function homeHTML() {
       ${S.cats.map(c => { const ps = S.products.filter(p => p.category_id === c.id && p.status !== 'skipped'), dn = ps.filter(p => p.status === 'bought').length; if (!ps.length) return '';
         return `<div class="crow" data-act="openCat" data-id="${c.id}"><span>${esc(c.name)}</span><span class="n">${dn} / ${ps.length}</span></div>`; }).join('')}</div>`;
 }
+function placesHTML() {
+  const ALIAS = {'baby camera + sd card': 'Baby camera', 'changing station / mat': 'Changing station', 'cot': 'Cot set', 'baby mat': 'Playmat'}, key = p => { const b = p.name.replace(/\s*\((Hume|210B)\)\s*$/, '').trim(); return ALIAS[b.toLowerCase()] || b; }, rows = {};
+  S.products.filter(p => p.place).forEach(p => { const r = rows[key(p)] = rows[key(p)] || {}; r[p.place] = r[p.place] || p; });
+  const have = p => p.status === 'bought', cell = p => !p ? '<span class="n">—</span>' : p.status === 'skipped' ? '<span class="n">Skip</span>' : have(p) ? '<span class="b ok">Have</span>' : (b => `<span class="b ${p.priority === 'nice' ? '' : 'w'}">${b ? money(b.price) : 'To get'}</span>`)(plan(p).best);
+  const cnt = pl => { const ps = S.products.filter(p => p.place === pl && p.status !== 'skipped'); return {h: ps.filter(have).length, n: ps.length - ps.filter(have).length}; };
+  const a = cnt('mums'), b = cnt('home'), none = S.products.filter(p => !p.place && toBuy(p)).length;
+  const list = Object.entries(rows).sort((x, y) => ((y[1].home && toBuy(y[1].home)) - (x[1].home && toBuy(x[1].home))) || x[0].localeCompare(y[0]));
+  return `<div class="two"><div class="wk" style="margin:0"><div class="sub">${PLACE.mums}</div><b class="big2">${a.h}</b> <span class="status">have</span>${a.n ? `<div class="row-meta">${a.n} still to get</div>` : ''}</div>
+      <div class="wk" style="margin:0"><div class="sub">${PLACE.home}</div><b class="big2">${b.h}</b> <span class="status">have</span><div class="row-meta">${b.n} still to get</div></div></div>
+    <div class="up" style="margin-top:14px"><div class="up-h" style="display:grid;grid-template-columns:1fr 74px 74px;gap:6px"><span>Item</span><span>${PLACE.mums}</span><span>${PLACE.home}</span></div>
+      ${list.map(([k, r]) => `<div class="crow" style="display:grid;grid-template-columns:1fr 74px 74px;gap:6px" data-act="goto" data-id="${(r.home || r.mums).id}"><span>${esc(k)}</span>${cell(r.mums)}${cell(r.home)}</div>`).join('')}</div>
+    ${none ? `<button class="addrow" data-act="tab" data-id="lists" style="padding:4px 0">${none} more items aren't tied to a place (diapers, stroller…) · see Lists</button>` : ''}`;
+}
 function moneyHTML() {
   if (S.noCosts) return `<div class="up"><div class="up-h">Money tracker needs one-time setup</div><p class="status">The costs table doesn't exist yet. Ask Claude to set it up, or run the setup SQL in Supabase.</p></div>`;
   const tot = S.costs.reduce((s, c) => s + Number(c.amount || 0), 0), by = {}; S.costs.forEach(c => by[c.kind || 'other'] = (by[c.kind || 'other'] || 0) + Number(c.amount || 0));
@@ -379,8 +401,8 @@ function render() {
       <button class="hbtn" data-act="refresh" aria-label="Refresh"><svg class="ic"><use href="#i-refresh"/></svg></button>
       ${S.tab === 'lists' ? '<button class="hbtn" data-act="search" aria-label="Search"><svg class="ic"><use href="#i-search"/></svg></button>' : ''}</div></header>
     ${LIVE ? '' : '<div class="demo">Demo mode — data stays on this phone until the cloud is connected.</div>'}
-    <div class="tabs">${[['home', 'Home'], ['lists', 'Lists'], ['money', 'Money']].map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-act="tab" data-id="${k}">${l}</button>`).join('')}</div>
-    ${S.tab === 'home' ? homeHTML() : S.tab === 'money' ? moneyHTML() : listsHTML(q, flat, list, nBuy)}`;
+    <div class="tabs">${[['home', 'Home'], ['lists', 'Lists'], ['places', 'Places'], ['money', 'Money']].map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-act="tab" data-id="${k}">${l}</button>`).join('')}</div>
+    ${S.tab === 'home' ? homeHTML() : S.tab === 'places' ? placesHTML() : S.tab === 'money' ? moneyHTML() : listsHTML(q, flat, list, nBuy)}`;
   const si = $('#search'); if (si) { si.oninput = () => { S.q = si.value; const pos = si.selectionStart; render(); const n = $('#search'); n.focus(); n.setSelectionRange(pos, pos); }; }
   loadThumbs();
   if (!S.me) askMe();
@@ -636,7 +658,7 @@ document.addEventListener('click', async e => {
     case 'cat': if (S.cat === id) catSheet(S.cats.find(c => c.id === id)); else { S.cat = id; ls.set('cc_cat', id); render(); } break;
     case 'addCat': catSheet(); break;
     case 'search': S.searching = !S.searching; if (!S.searching) S.q = ''; render(); if (S.searching) $('#search').focus(); break;
-    case 'tab': S.tab = id; ls.set('cc_tab', id); S.q = ''; S.searching = false; render(); window.scrollTo(0, 0); break;
+    case 'tab': S.tab = id; ls.set('cc_tab', id); S.q = ''; if (id === 'lists') S.flt = 'all'; S.searching = false; render(); window.scrollTo(0, 0); break;
     case 'openCat': S.cat = id; ls.set('cc_cat', id); S.tab = 'lists'; ls.set('cc_tab', 'lists'); S.flt = 'all'; render(); window.scrollTo(0, 0); break;
     case 'haveToggle': S.haveOpen.has(id) ? S.haveOpen.delete(id) : S.haveOpen.add(id); render(); break;
     case 'heart': { e.stopPropagation(); const x = S.prices.find(r => r.id === id), who = el.dataset.who, hs = heartSet(x); hs.has(who) ? hs.delete(who) : hs.add(who);
