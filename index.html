@@ -178,11 +178,11 @@ const store = {
     return path;
   },
   async shotUrl(path) {
-    if (!path || path.startsWith('data:')) return path;
+    if (!path || path.startsWith('data:') || /^https?:/i.test(path)) return path;
     const {data, error} = await sb.storage.from('screenshots').createSignedUrl(path, 3600); if (error) throw error;
     return data.signedUrl;
   },
-  async removeShot(path) { if (LIVE && path && !path.startsWith('data:')) await sb.storage.from('screenshots').remove([path]); }
+  async removeShot(path) { if (LIVE && path && !path.startsWith('data:') && !/^https?:/i.test(path)) await sb.storage.from('screenshots').remove([path]); }
 };
 
 /* ---------- State ---------- */
@@ -216,7 +216,7 @@ function rowHTML(x) {
     ${meta ? `<div class="row-meta">${meta}</div>` : ''}</div>`;
 }
 function imgHTML(p) {
-  return p.image_path ? `<img class="pimg" alt="" data-path="${esc(p.image_path)}">` : `<span class="pph" data-act="editProduct" data-id="${p.id}" aria-label="Add photo"><svg class="ic"><use href="#i-photo"/></svg></span>`;
+  return p.image_path ? `<img class="pimg" alt="" referrerpolicy="no-referrer" data-path="${esc(p.image_path)}">` : `<span class="pph" data-act="editProduct" data-id="${p.id}" aria-label="Add photo"><svg class="ic"><use href="#i-photo"/></svg></span>`;
 }
 const URLS = {};
 function loadThumbs() {
@@ -366,18 +366,22 @@ function productSheet(p) {
     <div class="err" id="pe"></div>
     <label class="f">Category</label><select class="t" id="pc">${S.cats.map(c => `<option value="${c.id}"${c.id === p.category_id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
     <label class="f">Notes</label><input class="t" id="pno" value="${esc(p.notes)}" placeholder="Fits in car boot, 6.5kg">
-    <label class="f">Photo</label><div class="thumb"><img id="pimgp" alt="" ${p.image_path ? `data-path="${esc(p.image_path)}"` : 'hidden'}><div class="qchips"><button type="button" id="pphoto">${p.image_path ? 'Change photo' : 'Add photo'}</button>${p.image_path ? '<button type="button" id="pnophoto">Remove</button>' : ''}</div></div>
+    <label class="f">Photo</label><div class="thumb"><img id="pimgp" alt="" referrerpolicy="no-referrer" ${p.image_path ? `data-path="${esc(p.image_path)}"` : 'hidden'}><div class="qchips"><button type="button" id="pphoto">${p.image_path ? 'Change photo' : 'Add photo'}</button>${p.image_path ? '<button type="button" id="pnophoto">Remove</button>' : ''}<button type="button" id="pfind">Find photo online</button></div></div>
+    <input class="t" id="plink" type="url" placeholder="Or paste the image link from the official store" value="${/^https?:/i.test(p.image_path || '') ? esc(p.image_path) : ''}" style="margin-top:6px">
     <div class="actions">${isNew ? '' : '<button class="danger" id="pd">Delete</button>'}<button class="pri" id="ps">Save</button></div>`, root => {
     let newFile = null, removed = false; const pim = root.querySelector('#pimgp');
     if (p.image_path) loadThumbs();
     root.querySelector('#pphoto').onclick = () => pickFile(f => { newFile = f; removed = false; pim.hidden = false; pim.removeAttribute('data-path'); pim.src = URL.createObjectURL(f); });
-    const np = root.querySelector('#pnophoto'); if (np) np.onclick = () => { removed = true; newFile = null; pim.hidden = true; np.remove(); };
+    root.querySelector('#pfind').onclick = () => { const n = root.querySelector('#pn').value.trim(); if (!n) { root.querySelector('#pe').textContent = 'Type the product name first'; return; } window.open('https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(n + ' official'), '_blank'); };
+    const pl = root.querySelector('#plink'); pl.oninput = () => { const v = pl.value.trim(); if (/^https?:\/\//i.test(v)) { newFile = null; removed = false; pim.hidden = false; pim.removeAttribute('data-path'); pim.src = v; } };
+    const np = root.querySelector('#pnophoto'); if (np) np.onclick = () => { removed = true; newFile = null; pim.hidden = true; root.querySelector('#plink').value = ''; np.remove(); };
     root.querySelector('#ps').onclick = async e => {
       const name = root.querySelector('#pn').value.trim(); if (!name) { root.querySelector('#pe').textContent = 'Enter a name'; return; }
       e.target.disabled = true; e.target.textContent = 'Saving…';
       try {
-        let img = p.image_path || null;
-        if (newFile) { img = await store.uploadShot(await shrink(newFile, 500, .78)); await store.removeShot(p.image_path); }
+        let img = p.image_path || null; const link = root.querySelector('#plink').value.trim();
+        if (/^https?:\/\//i.test(link) && !newFile) { if (img !== link) await store.removeShot(img); img = link; }
+        else if (newFile) { img = await store.uploadShot(await shrink(newFile, 500, .78)); await store.removeShot(p.image_path); }
         else if (removed) { await store.removeShot(p.image_path); img = null; }
         await store.upsert('products', {id: p.id, category_id: root.querySelector('#pc').value, name, notes: root.querySelector('#pno').value.trim(), image_path: img, sort: p.sort ?? null});
         closeSheet(); refresh();
