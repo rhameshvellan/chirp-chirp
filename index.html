@@ -280,7 +280,7 @@ async function moveProduct(id, dir) {
 }
 const STATUS = {researching: 'Researching', decided: 'Decided', bought: 'Bought', skipped: 'Not buying'};
 const stLabel = p => (p.status === 'bought' && p.source) ? 'Have' : STATUS[p.status || 'researching'];
-const PLACE = {mums: "Mum's house", home: 'Our home'};
+const PLACE = {mums: 'Hume', home: '210B'};
 const isFlat = () => !!S.q || S.flt !== 'all';
 const toBuy = p => !['bought', 'skipped'].includes(p.status || 'researching');
 const FLT = {all: () => true, buy: toBuy, mums: p => p.place === 'mums', home: p => p.place === 'home'};
@@ -356,7 +356,7 @@ function moneyHTML() {
 function listsHTML(q, flat, list, nBuy) {
   const rest = list.filter(p => !isHave(p)), haves = list.filter(isHave), key = S.flt + '|' + S.cat + '|' + q, open = S.haveOpen.has(key);
   return `${S.searching ? `<input class="t" id="search" placeholder="Search products, shops, colours" value="${esc(S.q)}">` : ''}
-    <div class="chips">${[['all', 'All'], ['buy', 'Still to buy · ' + nBuy], ['mums', "At Mum's"], ['home', 'Our home']].map(([k, l]) => `<button class="chip sm${S.flt === k ? ' on' : ''}" data-act="flt" data-id="${k}">${l}</button>`).join('')}</div>
+    <div class="chips">${[['all', 'All'], ['buy', 'Still to buy · ' + nBuy], ['mums', 'At Hume'], ['home', 'At 210B']].map(([k, l]) => `<button class="chip sm${S.flt === k ? ' on' : ''}" data-act="flt" data-id="${k}">${l}</button>`).join('')}</div>
     ${flat ? '' : `<div class="chips">${S.cats.map(c => `<button class="chip${c.id === S.cat ? ' on' : ''}" data-act="cat" data-id="${c.id}">${esc(c.name)}</button>`).join('')}<button class="chip" data-act="addCat">+ New list</button></div>`}
     ${rest.length ? rest.map((p, i) => cardHTML(p, i, rest.length)).join('') : haves.length ? '' : `<div class="empty">${flat ? 'Nothing here' : 'Nothing here yet.<br>Tap “Add a price” to start your list.'}</div>`}
     ${haves.length ? `<button class="more" data-act="haveToggle" data-id="${esc(key)}">Already have / not buying (${haves.length}) ${open ? '▲' : '▼'}</button>${open ? haves.map(p => `<div class="hrow" data-act="editProduct" data-id="${p.id}"><span>${esc(p.name)}</span><span>${p.status === 'skipped' ? 'Not buying' : [p.place ? PLACE[p.place] : '', p.source && p.source !== PLACE.mums ? 'from ' + esc(p.source) : ''].filter(Boolean).join(' · ')}</span></div>`).join('') : ''}` : ''}
@@ -704,13 +704,13 @@ function costSheet(o) {
 }
 /* ---------- Priya's list import (one time) ---------- */
 // [category, name, status, place, source, note, link, priority]
-const M = 'mums', H = 'home', P = 'Priya', MH = "Mum's house", MUST = 'must', NICE = 'nice';
+const M = 'mums', H = 'home', P = 'Priya', MH = 'Hume', MUST = 'must', NICE = 'nice';
 const PRIYA_ITEMS = [
-  ['Cots', "Cot (Mum's house)", 'bought', M, MH, 'Includes bumper, mattress and sheets', null, MUST],
-  ['Cots', 'Cot set (our home)', 'researching', H, null, 'Cot + mattress + bumper + 3-4 sheets. Priya: roller cot, ~10 height levels, one removable side, avoid white, grows with baby. Check height vs mattress. Add each model as an option on a price row (Housbay, Happy Cot 7-in-1).', 'https://www.homeandbaby.com.sg/products/housbay-natural-beech-wood-multifunctional-4-in-1-baby-cot-online-exclusive-preorder-eta-3-4-weeks', MUST],
+  ['Cots', "Cot (Hume)", 'bought', M, MH, 'Includes bumper, mattress and sheets', null, MUST],
+  ['Cots', 'Cot set (210B)', 'researching', H, null, 'Cot + mattress + bumper + 3-4 sheets. Priya: roller cot, ~10 height levels, one removable side, avoid white, grows with baby. Check height vs mattress. Add each model as an option on a price row (Housbay, Happy Cot 7-in-1).', 'https://www.homeandbaby.com.sg/products/housbay-natural-beech-wood-multifunctional-4-in-1-baby-cot-online-exclusive-preorder-eta-3-4-weeks', MUST],
   ['Cots', 'Cot toy', 'bought', M, P, '', null, NICE],
-  ['Sleep', "Baby camera (Mum's house)", 'bought', M, MH, '', null, MUST],
-  ['Sleep', 'Baby camera + SD card (our home)', 'researching', H, null, 'Priya: Tapo TC70 / TC72, no fancy ones. Wifi + phone app. SD card from Harvey Norman / Challenger / online.', null, MUST],
+  ['Sleep', "Baby camera (Hume)", 'bought', M, MH, '', null, MUST],
+  ['Sleep', 'Baby camera + SD card (210B)', 'researching', H, null, 'Priya: Tapo TC70 / TC72, no fancy ones. Wifi + phone app. SD card from Harvey Norman / Challenger / online.', null, MUST],
   ['Sleep', 'White noise machine', 'researching', null, null, 'Optional. Night light + calming music.', null, NICE],
   ['Sleep', 'Cot holder / hanging organiser', 'researching', null, null, 'Keeps diapers and creams next to the cot. Priya says important.', null, NICE],
   ['Sleep', 'Swaddles', 'bought', null, 'Already have', "Don't buy, you have lots (Priya suggests 5-6)", null, MUST],
@@ -724,8 +724,8 @@ const PRIYA_ITEMS = [
   ['Out & about', 'Diaper bag extras (pouches, changing mat, 500ml insulated bottle)', 'researching', null, null, 'Big + small waterproof pouches. Bottle must stay warm 6+ hours (Tiger).', null, MUST],
   ['Out & about', 'Hand sanitiser (adults only)', 'bought', M, P, '', null, NICE],
   ['Bottles', 'Baby bottles (Pigeon PPSU)', 'researching', null, null, 'Priya: 4 x 120ml + 2 x 210ml. UV bottles not needed. Change teats every 6-12 months.', null, MUST],
-  ['Bottles', "Steriliser + dryer (Mum's house)", 'bought', M, MH, '', null, MUST],
-  ['Bottles', 'Steriliser + dryer (our home)', 'researching', H, null, 'Priya: Philips Avent SCF293 or Isa Uchi 4-in-1. No UV type. Fit 6+ bottles and pump parts. Add each as an option on a price row.', 'https://www.philips.com.sg/c-p/SCF293_01/avent-sterilizer', MUST],
+  ['Bottles', "Steriliser + dryer (Hume)", 'bought', M, MH, '', null, MUST],
+  ['Bottles', 'Steriliser + dryer (210B)', 'researching', H, null, 'Priya: Philips Avent SCF293 or Isa Uchi 4-in-1. No UV type. Fit 6+ bottles and pump parts. Add each as an option on a price row.', 'https://www.philips.com.sg/c-p/SCF293_01/avent-sterilizer', MUST],
   ['Bottles', 'Bottle cleaning (brush, Clover Soft liquid)', 'researching', null, null, 'One large and one small sponge brush (Pigeon). Baby-safe dishwashing liquid.', null, MUST],
   ['Bottles', 'Bottle washer (Momcozy)', 'researching', null, null, 'Optional. Popular, good reviews.', null, NICE],
   ['Feeding', 'Breast pads (Pigeon)', 'bought', M, P, '', null, MUST],
@@ -734,18 +734,18 @@ const PRIYA_ITEMS = [
   ['Feeding', 'Kettle / bottle warmer', 'researching', null, null, 'Optional. Can double as a kettle.', null, NICE],
   ['Feeding', 'Milk machine', 'researching', null, null, 'Optional, but Priya calls it a lifesaver.', null, NICE],
   ['Feeding', 'Infant formula, 1 tin (NAN OptiPro)', 'researching', null, null, 'Buy 1 tin on leaving hospital. Priya avoids NAN Supreme Pro (recall). Ask Nestle for samples.', null, MUST],
-  ['Diapering', "Changing station (Mum's house)", 'bought', M, P, '', null, MUST],
-  ['Diapering', 'Changing station / mat (our home)', 'researching', H, null, 'Priya: heavy but worth it. Some cots include one.', null, MUST],
-  ['Diapering', "Diaper bin (Mum's house)", 'researching', M, null, 'Umee odourless pail. Second-hand is fine.', 'https://motherswork.com.sg/products/umee-odorless-diaper-pail', MUST],
-  ['Diapering', 'Diaper bin (our home)', 'researching', H, null, 'Umee odourless pail. Second-hand is fine.', 'https://motherswork.com.sg/products/umee-odorless-diaper-pail', MUST],
+  ['Diapering', "Changing station (Hume)", 'bought', M, P, '', null, MUST],
+  ['Diapering', 'Changing station / mat (210B)', 'researching', H, null, 'Priya: heavy but worth it. Some cots include one.', null, MUST],
+  ['Diapering', "Diaper bin (Hume)", 'researching', M, null, 'Umee odourless pail. Second-hand is fine.', 'https://motherswork.com.sg/products/umee-odorless-diaper-pail', MUST],
+  ['Diapering', 'Diaper bin (210B)', 'researching', H, null, 'Umee odourless pail. Second-hand is fine.', 'https://motherswork.com.sg/products/umee-odorless-diaper-pail', MUST],
   ['Diapering', 'Diaper small stuff (bin bags, poo bags, pee pads, tissue)', 'researching', null, null, 'Bin bags (never bin loose), dog poo bags, blue pee pads (very important), bamboo tissue.', null, MUST],
   ['Diapering', 'Caddy organiser x2', 'researching', null, null, 'Priya: get 2, one per place', null, MUST],
   ['Diapering', 'Diapers', 'researching', null, null, "Don't bulk buy, sizes change fast. Priya likes Huggies, Merries, Apple Crumby, Mamy Poko.", null, MUST],
   ['Diapering', 'Baby wipes', 'researching', null, null, 'Avoid thin ones. Bic, Cubble, Jeju, Oldham are fine.', null, MUST],
   ['Diapering', 'Bottom balm (Thomson) + rash cream (Mustela)', 'researching', null, null, 'Thomson balm is very moisturising, SG only. Mustela Vitamin Barrier cream is thicker.', 'https://thomsonbaby.com/shop/mom-baby/for-baby/baby-care/-new-upsized-essential-by-thomson-medical-x-baa-baa-sheepz-baby-bottom-balm-250ml', MUST],
   ['Diapering', 'Baby storage cabinet (IKEA)', 'researching', null, null, 'For baby clothes. Any cabinet works.', null, NICE],
-  ['Bathing', "Bath tub (Mum's house)", 'bought', M, P, '', null, MUST],
-  ['Bathing', 'Bath tub (our home)', 'researching', H, null, 'Priya: from month 3 a chair + shower head works, so a good bath stool is worth it.', null, MUST],
+  ['Bathing', "Bath tub (Hume)", 'bought', M, P, '', null, MUST],
+  ['Bathing', 'Bath tub (210B)', 'researching', H, null, 'Priya: from month 3 a chair + shower head works, so a good bath stool is worth it.', null, MUST],
   ['Bathing', 'Baby towels x3 (bamboo)', 'researching', null, null, 'Mix of hooded and non-hooded', null, MUST],
   ['Bathing', 'Baby wash, shampoo and lotion', 'researching', null, null, 'BzuBzu head-to-toe, or QV Bath Oil for sensitive skin. Lotion: Cetaphil Baby or Mustela.', null, MUST],
   ['Bathing', 'Grooming (nail scissors, comb and brush)', 'researching', null, null, 'Pigeon safety nail scissors over electric trimmer. Soft-bristle brush.', null, MUST],
@@ -757,8 +757,8 @@ const PRIYA_ITEMS = [
   ['Clothes', 'Bibs', 'bought', null, 'Already have', "Don't buy, you have lots (Priya suggests 10+)", null, MUST],
   ['Clothes', 'Muslin cloths x10', 'researching', null, null, 'For wiping and burping, outlast bibs', null, MUST],
   ['Clothes', 'Small laundry basket', 'researching', null, null, 'Dedicated one for baby', null, NICE],
-  ['Play', "Baby mat (Mum's house)", 'bought', M, MH, '', null, NICE],
-  ['Play', 'Playmat (our home)', 'researching', H, null, 'Priya: Parklon LaPure, Medium 2.1 x 1.4m is enough. Check Shopee sales.', 'https://pupsik.sg/products/parklon-lapure-playmat-around-town-m12', NICE],
+  ['Play', "Baby mat (Hume)", 'bought', M, MH, '', null, NICE],
+  ['Play', 'Playmat (210B)', 'researching', H, null, 'Priya: Parklon LaPure, Medium 2.1 x 1.4m is enough. Check Shopee sales.', 'https://pupsik.sg/products/parklon-lapure-playmat-around-town-m12', NICE],
   ['Play', 'Play gym', 'bought', M, P, '', null, NICE],
   ['Play', 'BabyBjorn bouncer', 'bought', M, P, '', null, NICE],
   ['Play', 'Toys and books (rattle, cloth books, flash cards)', 'researching', null, null, 'Optional', null, NICE],
@@ -777,7 +777,7 @@ const PRIYA_ITEMS = [
   ['Mum & hospital', 'Compression socks', 'researching', null, null, 'Buy at the hospital', null, MUST]
 ];
 const MIGRATE_SQL = 'alter table public.products add column if not exists place text, add column if not exists source text, add column if not exists priority text;';
-const needImport = () => !S.products.some(p => p.name === 'Cot set (our home)') && S.products.every(p => p.name !== 'Priya import done');
+const needImport = () => !S.products.some(p => p.name === 'Cot set (210B)' || p.name === 'Cot set (our home)') && S.products.every(p => p.name !== 'Priya import done');
 async function importPriya() {
   if (LIVE && S.products.length && !('priority' in S.products[0])) {
     sheet('One quick step first', `<p class="status">Run this once in Supabase (SQL editor), then tap Import again:</p><textarea class="t" rows="4" readonly onclick="this.select()">${esc(MIGRATE_SQL)}</textarea><div class="actions"><button class="pri" data-act="close">Done</button></div>`); return;
